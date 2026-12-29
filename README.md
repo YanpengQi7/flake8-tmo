@@ -66,7 +66,7 @@ All rows except Airflow come from running the tool on 32 popular projects. It
 reported something in 24 of them. Many of those reports are in build scripts and
 test helpers, where a hang matters less. Three reports in Prefect were wrong,
 because the tool took the redis-py version from the development dependencies. This
-is fixed after version 0.3.0.
+is fixed in version 0.3.1.
 
 ## Install
 
@@ -117,7 +117,7 @@ As a pre-commit hook:
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.3.0
+    rev: v0.3.1
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -126,7 +126,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.3.0
+- uses: YanpengQi7/flake8-tmo@v0.3.1
   with:
     paths: src
 ```
