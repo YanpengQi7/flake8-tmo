@@ -72,15 +72,16 @@ def _requirements_file(path: Path, seen: set[Path]) -> Iterator[str]:
             yield re.split(r"\s--?[a-zA-Z]", line)[0]  # drop --hash and other options
 
 
-def _setup_cfg(path: Path) -> Iterator[str]:
+def _setup_cfg(path: Path, section: str) -> Iterator[str]:
     parser = configparser.RawConfigParser()
     try:
         parser.read_string(_read(path))
     except configparser.Error:
         return
-    values = [parser.get("options", "install_requires", fallback="")]
-    if parser.has_section("options.extras_require"):
-        values += [v for _, v in parser.items("options.extras_require")]
+    if section == "options":
+        values = [parser.get("options", "install_requires", fallback="")]
+    else:
+        values = [v for _, v in parser.items(section)] if parser.has_section(section) else []
     for value in values:
         yield from value.splitlines() if "\n" in value else value.split(";")
 
@@ -102,22 +103,27 @@ def _poetry(table: dict) -> Iterator[Declared]:
                     pass
 
 
-def _declared(root: Path) -> Iterator[Declared]:
+def _required(root: Path) -> Iterator[Declared]:
+    """What the project always installs."""
     data = _toml(root / "pyproject.toml")
-    project = _table(data, "project")
-    yield from _parse(_strings(project.get("dependencies")))
-    for groups in (_table(project, "optional-dependencies"), _table(data, "dependency-groups")):
+    yield from _parse(_strings(_table(data, "project").get("dependencies")))
+    yield from _poetry(_table(data, "tool", "poetry", "dependencies"))
+    yield from _poetry(_table(_toml(root / "Pipfile"), "packages"))
+    yield from _parse(_setup_cfg(root / "setup.cfg", "options"))
+
+
+def _optional(root: Path) -> Iterator[Declared]:
+    """Extras, development groups and requirements files."""
+    data = _toml(root / "pyproject.toml")
+    for groups in (_table(data, "project", "optional-dependencies"), _table(data, "dependency-groups")):
         for group in groups.values():
             yield from _parse(_strings(group))
     poetry = _table(data, "tool", "poetry")
-    yield from _poetry(_table(poetry, "dependencies"))
     yield from _poetry(_table(poetry, "dev-dependencies"))
     for group in _table(poetry, "group").values():
         yield from _poetry(_table(group, "dependencies"))
-    pipfile = _toml(root / "Pipfile")
-    yield from _poetry(_table(pipfile, "packages"))
-    yield from _poetry(_table(pipfile, "dev-packages"))
-    yield from _parse(_setup_cfg(root / "setup.cfg"))
+    yield from _poetry(_table(_toml(root / "Pipfile"), "dev-packages"))
+    yield from _parse(_setup_cfg(root / "setup.cfg", "options.extras_require"))
     seen: set[Path] = set()
     for pattern in REQUIREMENTS:
         for path in sorted(root.glob(pattern)):
@@ -162,7 +168,8 @@ def _limit(specs: SpecifierSet) -> tuple[int, ...] | None:
 @lru_cache(maxsize=None)
 def lowest_allowed(root: Path, package: str) -> tuple[int, ...] | None:
     """Lowest version of *package* that *root* declares, or None if unknown."""
-    for source in (_declared, _locked):
+    # A development group with a lower limit does not matter: it is installed together with the required packages.
+    for source in (_required, _optional, _locked):
         limits = [_limit(specs) for name, specs in source(root) if name == package]
         found = [limit for limit in limits if limit is not None]
         if found:
