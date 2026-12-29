@@ -156,3 +156,6 @@ RULES: tuple[Rule, ...] = (
     ),
 )
 BY_TARGET: dict[str, Rule] = {t: r for r in RULES for t in r.targets}
+
+OPTIONAL_CODES = ("TMO901", "TMO902")  # only reported when asked for
+CODES = (*sorted({r.code for r in RULES}), *OPTIONAL_CODES)

@@ -4,17 +4,34 @@ build-backend = "hatchling.build"
 
 [project]
 name = "flake8-tmo"
-version = "0.1.1"
-description = "flake8 plugin: find database, Redis and network clients created without a timeout"
+version = "0.2.0"
+description = "Find database, Redis and network clients created without a timeout (command and flake8 plugin)"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
 dependencies = ["flake8>=6", "packaging>=23"]
+keywords = ["timeout", "linter", "flake8", "redis", "postgresql", "static-analysis"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Framework :: Flake8",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.scripts]
+flake8-tmo = "flake8_tmo.cli:main"
 
 [project.entry-points."flake8.extension"]
 TMO = "flake8_tmo.plugin:Plugin"
 
 [project.urls]
+Issues = "https://github.com/YanpengQi7/flake8-tmo/issues"
 Repository = "https://github.com/YanpengQi7/flake8-tmo"
 
 [tool.hatch.build.targets.wheel]
