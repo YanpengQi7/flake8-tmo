@@ -17,7 +17,7 @@ async def main():
 ```
 
 ```console
-$ uvx --from git+https://github.com/YanpengQi7/flake8-tmo flake8-tmo .
+$ uvx flake8-tmo .
 app.py:5:6: TMO202 psycopg2.connect without connect_timeout can block forever while connecting
 app.py:9:18: TMO201 asyncpg.create_pool without command_timeout: queries can block forever
 2 problems in 1 file.
@@ -47,10 +47,10 @@ catches.
 ## Install
 
 ```console
-pip install git+https://github.com/YanpengQi7/flake8-tmo
+pip install flake8-tmo
 ```
 
-Python 3.11 or newer. It is not on PyPI yet.
+Python 3.11 or newer.
 
 ## The command
 
@@ -93,7 +93,7 @@ As a pre-commit hook:
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: e33589814c56951961218bcaf91d7f2994691d20  # 0.1.1
+    rev: v0.2.0
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -102,7 +102,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@e33589814c56951961218bcaf91d7f2994691d20  # 0.1.1
+- uses: YanpengQi7/flake8-tmo@v0.2.0
   with:
     paths: src
 ```
@@ -223,7 +223,7 @@ this tool knows each library's own parameter names and defaults.
   example one import in `if` and a different one in `else`.
 - `if timeout is not None: f(timeout=timeout) else: f()` still reports the second call.
 - It has to run on a Python new enough to parse your code. With uv you can pick
-  one, for example `uvx --python 3.14 --from ...`.
+  one, for example `uvx --python 3.14 flake8-tmo .`.
 
 ## Development
 
