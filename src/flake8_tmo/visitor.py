@@ -6,10 +6,13 @@ from collections.abc import Callable, Iterator
 from urllib.parse import parse_qsl, urlsplit
 
 from .names import Names
-from .rules import BY_TARGET, Rule
+from .rules import ANY_DRIVER, BY_TARGET, DRIVERS, ENGINES, Rule
 
 Finding = tuple[int, int, str]
 DSN = re.compile(r"(\w+)\s*=\s*('(?:[^'\\]|\\.)*'|\S*)")  # libpq "key=value key='value'"
+
+
+VALUE = "\0"  # stands for the {...} parts of an f-string
 
 
 def _literal(expr: ast.expr) -> object:
@@ -39,24 +42,47 @@ def _url(call: ast.Call, rule: Rule) -> ast.expr | None:
     return None
 
 
+def _text(expr: ast.expr | None) -> str | None:
+    """A string, or an f-string with a VALUE for each part we do not know."""
+    if isinstance(expr, ast.JoinedStr):
+        return "".join(_text(part) if isinstance(part, ast.Constant) else VALUE for part in expr.values)
+    return expr.value if isinstance(expr, ast.Constant) and isinstance(expr.value, str) else None
+
+
+def _hides_options(url: str) -> bool:
+    """True if a VALUE in this URL may hold more than a host, a port or a name."""
+    if VALUE not in url:
+        return False
+    scheme, _, rest = url.partition("://")
+    address, _, query = rest.partition("?")
+    if query:
+        return any(VALUE in pair.partition("=")[0] for pair in query.split("&"))
+    # f"redis://{host}:{port}" is clear, f"redis://{address}" and f"{base}/{path}{options}" are not
+    end = re.split(r"[/:]", address)
+    return VALUE in scheme or len(end) == 1 or end[-1].count(VALUE) > 1
+
+
 def _url_state(expr: ast.expr, rule: Rule) -> str:
     """"set", "missing", "no limit", or "unknown" if we cannot tell."""
     if isinstance(expr, (ast.List, ast.Tuple)):  # pymongo takes a list of hosts
         states = {_url_state(item, rule) for item in expr.elts}
         return next((s for s in ("set", "unknown", "no limit") if s in states), "missing")
-    if not (isinstance(expr, ast.Constant) and isinstance(expr.value, str)):
+    text = _text(expr)
+    if text is None:
         return "unknown"
-    if "://" in expr.value:
+    if "://" in text:
         try:
-            pairs = parse_qsl(urlsplit(expr.value).query, keep_blank_values=True)
+            pairs = parse_qsl(urlsplit(text).query, keep_blank_values=True)
         except ValueError:  # malformed URL
             return "unknown"
+    elif VALUE in text:
+        return "unknown"
     else:
-        pairs = [(k, v.strip("'")) for k, v in DSN.findall(expr.value)]
+        pairs = [(k, v.strip("'")) for k, v in DSN.findall(text)]
     wanted = {k.lower() for k in rule.any_of}
     given = [v for k, v in pairs if k.lower() in wanted]
     if not given:
-        return "missing"
+        return "unknown" if _hides_options(text) else "missing"
     return "no limit" if all(_no_limit(v, rule) for v in given) else "set"
 
 
@@ -71,8 +97,34 @@ def _nested(call: ast.Call, kws: dict, rule: Rule) -> ast.expr | None:
     if rule.nested is None:
         return None
     name, position = rule.nested
-    expr = kws.get(name) or (call.args[position] if len(call.args) > position else None)
+    expr = kws.get(name) or (call.args[position] if position is not None and len(call.args) > position else None)
     return None if expr is None or _literal(expr) is None else expr
+
+
+def _driver(call: ast.Call) -> Rule | None:
+    """The rule for the database driver that a SQLAlchemy URL names."""
+    text = _text(_url(call, ANY_DRIVER))
+    if text is None or VALUE in text.partition("://")[0]:
+        return ANY_DRIVER if _url(call, ANY_DRIVER) else None
+    return DRIVERS.get(text.partition("://")[0])
+
+
+def _check_connect(call: ast.Call, name: str, rule: Rule, maker: ast.Call) -> str | None:
+    """FTP().connect("h"): the timeout can be in either call, but SMTP takes it only in the first."""
+    ftp = name.startswith("ftplib.")
+    given = [kw.value for c in (call, maker) for kw in c.keywords if kw.arg == "timeout"]
+    given += call.args[2:3] if ftp else []
+    unclear = any(kw.arg is None for c in (call, maker) for kw in c.keywords)
+    if unclear or maker.args or any(isinstance(a, ast.Starred) for a in call.args):
+        return None
+    if any(kw.arg == "host" for kw in maker.keywords):  # connected already, and checked there
+        return None
+    if any(_literal(value) is not None for value in given):
+        return None
+    fix = rule.hint if ftp else f"{name.removesuffix('.connect')}({rule.hint})"
+    if given:
+        return f"TMO901 {name}: timeout explicitly disabled with None (for example, use {fix})"
+    return f"{rule.code} {rule.message.format(call=name)} (for example, {'add' if ftp else 'use'} {fix})"
 
 
 def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str | None:
@@ -83,20 +135,22 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
         return None
     if rule.skip_if & kws.keys():
         return None
-    message = rule.message.format(call=name)
+    if name == "urllib.request.urlopen" and call.args and (_text(call.args[0]) or "").startswith(("file:", "data:")):
+        return None  # no network
+    message, hint = rule.message.format(call=name), rule.hint
     nested = _nested(call, kws, rule)
     if nested is not None:
         if not isinstance(nested, ast.Dict) or not all(isinstance(k, ast.Constant) for k in nested.keys):
             return None
         kws = {k.value: v for k, v in zip(nested.keys, nested.values)}
-        message = rule.nested_message.format(call=name)
+        message, hint = rule.nested_message.format(call=name), rule.nested_hint
     given = [kws[k] for k in rule.any_of if k in kws]
     given += [call.args[i] for t, i in rule.positional if t == name and len(call.args) > i]
     state = "missing"
     if given:
         values = [_literal(v) for v in given]
         if all(v is None for v in values):
-            return f"TMO901 {name}: timeout explicitly disabled with None"
+            return f"TMO901 {name}: timeout explicitly disabled with None (for example, use {hint})"
         if not all(v is None or _no_limit(v, rule) for v in values):
             return None
         state = "no limit"
@@ -105,15 +159,18 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
         if state == "set":
             return None
         if state == "unknown":
-            return f"TMO902 {name}: no timeout here, and the URL cannot be checked"
+            return f"TMO902 {name}: no timeout here, and the URL cannot be checked (for example, add {hint})"
     if rule.fixed_in:
         low = lowest(rule.fixed_in[0])
         # unknown: a fresh install gets the fixed version
         if low is None or _at_least(low, rule.fixed_in[1]):
             return None
     if state == "no limit":
-        return f"{rule.code} {name}: a timeout of 0 means no limit here, so it can block forever"
-    return f"{rule.code} {message}"
+        return (
+            f"{rule.code} {name}: a timeout of 0 means no limit here, so it can block forever "
+            f"(for example, use {hint})"
+        )
+    return f"{rule.code} {message} (for example, add {hint})"
 
 
 def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Iterator[Finding]:
@@ -121,12 +178,17 @@ def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Ite
     calls = list(Names(tree).resolved())
     default_timeout = any(
         name == "socket.setdefaulttimeout" and call.args and _literal(call.args[0]) is not None
-        for call, name in calls
+        for call, name, _ in calls
     )
-    for call, name in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
-        rule = BY_TARGET.get(name)
+    for call, name, makers in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
+        made = name.removesuffix(".connect") if makers else ""
+        rule = _driver(call) if name in ENGINES else BY_TARGET.get(made or name)
         if rule is None or (rule.code == "TMO501" and default_timeout):
             continue
-        text = _check_call(call, name, rule, lowest)
+        if made:
+            texts = [_check_connect(call, name, rule, maker) for maker in makers] if made in rule.lazy else []
+            text = texts[0] if all(texts) and texts else None
+        else:
+            text = _check_call(call, name, rule, lowest)
         if text:
             yield call.lineno, call.col_offset, text

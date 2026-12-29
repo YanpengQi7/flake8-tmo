@@ -103,6 +103,147 @@ def imap():
     import imaplib; imaplib.IMAP4(H,P)
 def createconn():
     import socket; socket.create_connection((H,P)).recv(1)
+def eng(url,**k):
+    import sqlalchemy as s; s.create_engine(url,**k).connect()
+def aeng(url,**k):
+    from sqlalchemy.ext.asyncio import create_async_engine
+    async def f():
+        async with create_async_engine(url,**k).connect(): pass
+    asyncio.run(f())
+A=f"x:x@{H}:{P}/x"
+def sa_psycopg2():
+    eng(f"postgresql+psycopg2://{A}")
+def sa_psycopg2_ca3():
+    eng(f"postgresql+psycopg2://{A}",connect_args={"connect_timeout":3})
+def sa_psycopg2_url3():
+    eng(f"postgresql+psycopg2://{A}?connect_timeout=3")
+def sa_psycopg2_ca0():
+    eng(f"postgresql+psycopg2://{A}",connect_args={"connect_timeout":0})
+def sa_mysqldb():
+    eng(f"mysql+mysqldb://{A}")
+def sa_mysqldb_ct3():
+    eng(f"mysql+mysqldb://{A}",connect_args={"connect_timeout":3})
+def sa_mysqldb_rt3():
+    eng(f"mysql+mysqldb://{A}",connect_args={"read_timeout":3})
+def sa_mysqldb_rt3_url():
+    eng(f"mysql+mysqldb://{A}?read_timeout=3")
+def sa_pymysql():
+    eng(f"mysql+pymysql://{A}")
+def sa_pymysql_ct3():
+    eng(f"mysql+pymysql://{A}",connect_args={"connect_timeout":3})
+def sa_pymysql_rt3():
+    eng(f"mysql+pymysql://{A}",connect_args={"read_timeout":3})
+def sa_pymysql_rt3_url():
+    eng(f"mysql+pymysql://{A}?read_timeout=3")
+def sa_mysqlconnector():
+    eng(f"mysql+mysqlconnector://{A}")
+def sa_mysqlconnector_ct3():
+    eng(f"mysql+mysqlconnector://{A}",connect_args={"connection_timeout":3})
+def sa_mysqlconnector_ct3_url():
+    eng(f"mysql+mysqlconnector://{A}?connection_timeout=3")
+def sa_mysqlconnector_ct3alias():
+    eng(f"mysql+mysqlconnector://{A}",connect_args={"connect_timeout":3})
+def sa_pg8000():
+    eng(f"postgresql+pg8000://{A}")
+def sa_pg8000_t3():
+    eng(f"postgresql+pg8000://{A}",connect_args={"timeout":3})
+def sa_asyncpg():
+    aeng(f"postgresql+asyncpg://{A}")
+def sa_asyncpg_cmd3():
+    aeng(f"postgresql+asyncpg://{A}",connect_args={"command_timeout":3})
+def sa_aiomysql():
+    aeng(f"mysql+aiomysql://{A}")
+def sa_aiomysql_ct3():
+    aeng(f"mysql+aiomysql://{A}",connect_args={"connect_timeout":3})
+def sa_asyncmy():
+    aeng(f"mysql+asyncmy://{A}")
+def sa_asyncmy_ct3():
+    aeng(f"mysql+asyncmy://{A}",connect_args={"connect_timeout":3})
+def sa_asyncmy_rt3():
+    aeng(f"mysql+asyncmy://{A}",connect_args={"read_timeout":3})
+def sa_psycopg3():
+    eng(f"postgresql+psycopg://{A}")
+def sa_psycopg3_ct3():
+    eng(f"postgresql+psycopg://{A}",connect_args={"connect_timeout":3})
+def mysqldb_both3():
+    import MySQLdb; MySQLdb.connect(host=H,port=P,user="x",connect_timeout=3,read_timeout=3)
+def asyncmy_connect():
+    import asyncmy; asyncio.run(asyncmy.connect(host=H,port=P,user="x"))
+def asyncmy_rt3():
+    import asyncmy; asyncio.run(asyncmy.connect(host=H,port=P,user="x",read_timeout=3))
+def asyncmy_pool():
+    import asyncmy
+    async def f(): await asyncmy.create_pool(host=H,port=P,user="x")
+    asyncio.run(f())
+def psycopg3_ct0():
+    import psycopg; psycopg.connect(host=H,port=P,user="x",dbname="x",connect_timeout=0)
+def psycopg3_async():
+    import psycopg; asyncio.run(psycopg.AsyncConnection.connect(host=H,port=P,user="x",dbname="x"))
+def mysqldb():
+    import MySQLdb; MySQLdb.connect(host=H,port=P,user="x")
+def mysqldb_ct3():
+    import MySQLdb; MySQLdb.connect(host=H,port=P,user="x",connect_timeout=3)
+def mysqldb_ct0():
+    import MySQLdb; MySQLdb.connect(host=H,port=P,user="x",connect_timeout=0)
+def mysqldb_rt3():
+    import MySQLdb; MySQLdb.connect(host=H,port=P,user="x",read_timeout=3)
+def aiomysql_pool():
+    import aiomysql
+    async def f(): await aiomysql.create_pool(host=H,port=P,user="x")
+    asyncio.run(f())
+def valkey_from_url_t2():
+    import valkey; valkey.from_url(f"valkey://{H}:{P}/0?socket_timeout=2").ping()
+def valkey_pool():
+    import valkey; valkey.Valkey(connection_pool=valkey.ConnectionPool(host=H,port=P)).ping()
+def valkey_cluster():
+    from valkey.cluster import ValkeyCluster; ValkeyCluster(host=H,port=P)
+def valkey_cluster_t2():
+    from valkey.cluster import ValkeyCluster; ValkeyCluster(host=H,port=P,socket_timeout=2)
+def valkey_cluster_async():
+    from valkey.asyncio.cluster import ValkeyCluster
+    async def f(): await ValkeyCluster(host=H,port=P).initialize()
+    asyncio.run(f())
+def valkey_cluster_from_url():
+    from valkey.cluster import ValkeyCluster; ValkeyCluster.from_url(f"valkey://{H}:{P}")
+def valkey_cluster_url_t2():
+    from valkey.cluster import ValkeyCluster; ValkeyCluster(url=f"valkey://{H}:{P}?socket_timeout=2")
+def valkey_sentinel():
+    from valkey.sentinel import Sentinel; Sentinel([(H,P)]).discover_master("m")
+def valkey_sentinel_t2():
+    from valkey.sentinel import Sentinel; Sentinel([(H,P)],socket_timeout=2).discover_master("m")
+def valkey_sentinel_kw():
+    from valkey.sentinel import Sentinel; Sentinel([(H,P)],socket_timeout=2,sentinel_kwargs={"password":"x"}).discover_master("m")
+def valkey_sentinel_async():
+    from valkey.asyncio.sentinel import Sentinel
+    asyncio.run(Sentinel([(H,P)]).discover_master("m"))
+def urlopen():
+    from urllib.request import urlopen; urlopen(f"http://{H}:{P}/")
+def urlopen_t2():
+    from urllib.request import urlopen; urlopen(f"http://{H}:{P}/",timeout=2)
+def urlopen_t0():
+    from urllib.request import urlopen; urlopen(f"http://{H}:{P}/",timeout=0)
+def urlopen_https():
+    from urllib.request import urlopen; urlopen(f"https://{H}:{P}/")
+def urlretrieve():
+    from urllib.request import urlretrieve; urlretrieve(f"http://{H}:{P}/")
+def opener():
+    from urllib.request import build_opener; build_opener().open(f"http://{H}:{P}/")
+def paramiko_connect():
+    import paramiko; c=paramiko.SSHClient(); c.set_missing_host_key_policy(paramiko.AutoAddPolicy()); c.connect(H,P,username="x",password="x")
+def ftp_connect_t2():
+    import ftplib; ftplib.FTP().connect(H,P,timeout=2)
+def ftp_ctor_t2():
+    import ftplib; ftplib.FTP(timeout=2).connect(H,P)
+def ftptls_connect():
+    import ftplib; ftplib.FTP_TLS().connect(H,P)
+def smtp_connect():
+    import smtplib; smtplib.SMTP().connect(H,P)
+def smtp_ctor_t2():
+    import smtplib; smtplib.SMTP(timeout=2).connect(H,P)
+def smtpssl_connect():
+    import smtplib; smtplib.SMTP_SSL().connect(H,P)
+def lmtp_connect():
+    import smtplib; smtplib.LMTP().connect(H,P)
 n=sys.argv[1]; t=time.time()
 try: globals()[n](); r="returned"
 except BaseException as e: r=type(e).__name__

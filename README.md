@@ -4,6 +4,8 @@ Finds database, Redis and network clients created without a timeout, where the
 library's default is to wait forever. Run it as a command on any project, or as
 a flake8 plugin.
 
+![A program hangs, flake8-tmo finds the line, and a timeout fixes it](https://raw.githubusercontent.com/YanpengQi7/flake8-tmo/main/docs/demo.gif)
+
 ```python
 # app.py
 import asyncpg
@@ -18,8 +20,8 @@ async def main():
 
 ```console
 $ uvx flake8-tmo .
-app.py:5:6: TMO202 psycopg2.connect without connect_timeout can block forever while connecting
-app.py:9:18: TMO201 asyncpg.create_pool without command_timeout: queries can block forever
+app.py:5:6: TMO202 psycopg2.connect without connect_timeout can block forever while connecting (for example, add connect_timeout=5)
+app.py:9:18: TMO201 asyncpg.create_pool without command_timeout: queries can block forever (for example, add command_timeout=60)
 2 problems in 1 file.
 ```
 
@@ -35,14 +37,13 @@ hangs without closing the socket (a frozen process, a proxy that lost its
 backend) gives you nothing, and a client with no timeout waits for as long as
 that lasts.
 
-I ran into this in [saq](https://github.com/tobymao/saq/pull/337): with Redis
-frozen, a worker that got SIGTERM was still running 30 seconds later.
-
-This tool would **not** have reported that code with its default rules. saq
-builds its client from a URL, and the timeout could be inside the URL, so the
-call only shows up with `TMO902` turned on. The saq change also fixes a shutdown
-path, not a missing timeout. It is why I wrote this, not something the tool
-catches.
+For example, version 0.2.0 reported 6 calls in the IMAP and FTP providers of
+[Apache Airflow](https://github.com/apache/airflow). I ran those hooks against
+local servers that stop answering at different points, and all 6 calls were still
+blocked when I stopped them after 10 minutes. I opened
+[a pull request](https://github.com/apache/airflow/pull/80116) that adds a
+timeout option to the FTP hooks. As of December 2026 it is open and not merged.
+Version 0.3.0 also finds a seventh call there, which blocked in the same way.
 
 ## Install
 
@@ -84,8 +85,8 @@ Once installed next to flake8, the plugin runs with your other checks:
 
 ```console
 $ flake8 --select=TMO app.py
-app.py:5:6: TMO202 psycopg2.connect without connect_timeout can block forever while connecting
-app.py:9:18: TMO201 asyncpg.create_pool without command_timeout: queries can block forever
+app.py:5:6: TMO202 psycopg2.connect without connect_timeout can block forever while connecting (for example, add connect_timeout=5)
+app.py:9:18: TMO201 asyncpg.create_pool without command_timeout: queries can block forever (for example, add command_timeout=60)
 ```
 
 As a pre-commit hook:
@@ -115,15 +116,16 @@ The hook and the action also fail on a file that flake8 cannot read or parse
 | Code | Reports | Any of these is enough |
 |---|---|---|
 | TMO101 | `redis.Redis`, `ConnectionPool`, `RedisCluster`, `Sentinel`, `from_url` (sync and asyncio), only if your project allows redis-py < 8 | `socket_timeout` |
-| TMO102 | `valkey.Valkey`, `StrictValkey` (sync) | `socket_timeout` |
+| TMO102 | `valkey.Valkey`, `StrictValkey`, `ValkeyCluster`, `Sentinel` (sync) | `socket_timeout` |
 | TMO201 | `asyncpg.connect`, `create_pool` | `command_timeout` |
 | TMO202 | `psycopg2.connect`, `psycopg2.pool` classes (covers connecting only) | `connect_timeout`, also in the DSN |
-| TMO203 | `pymysql.connect` | `read_timeout` |
-| TMO204 | `mysql.connector.connect` | `connection_timeout`, `connect_timeout` |
+| TMO203 | `pymysql.connect`, `MySQLdb.connect`, `asyncmy.connect`, `create_pool` | `read_timeout` |
+| TMO204 | `mysql.connector.connect` (covers connecting only) | `connection_timeout`, `connect_timeout` |
+| TMO205 | SQLAlchemy and SQLModel `create_engine`, `create_async_engine`, for the drivers below | the driver's setting, in `connect_args` or in the URL |
 | TMO301 | pymongo and motor clients | `timeoutMS`, `socketTimeoutMS`, also in the URI |
 | TMO302 | pymemcache clients | `timeout` |
 | TMO401 | `aiohttp.ClientTimeout(...)` that drops the 300 s default | `total`, `sock_read` |
-| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client` | `timeout` |
+| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen` | `timeout` |
 | TMO901 | off by default: the timeout is literally `None` | |
 | TMO902 | off by default: the URL or DSN is not a literal, so it cannot be checked | |
 
@@ -135,12 +137,38 @@ very common way to build a client, and by default it is not reported.
 For psycopg2, pymongo and `aiohttp.ClientTimeout`, a timeout of `0` means "wait
 forever", so it is reported under the rule's own code.
 
+`ftplib.FTP()` and `smtplib.SMTP()` without a host connect later. For these the
+`connect()` call is reported, if both calls are in the same function (or the
+client is a plain variable) and neither sets a timeout.
+
 A `Sentinel` uses `sentinel_kwargs`, when you pass it, to look up the master. So
 `Sentinel(hosts, socket_timeout=1, sentinel_kwargs={"password": p})` is reported:
 that lookup has no timeout.
 
 Silence one line with `# noqa: TMO101`, or a whole file with `# flake8: noqa` on
 a line of its own. The command and the plugin treat these comments the same way.
+
+### SQLAlchemy
+
+SQLAlchemy has no timeout of its own here. It passes `connect_args` and the query
+part of the URL on to the database driver, so `TMO205` depends on the driver:
+
+| URL starts with | Needs |
+|---|---|
+| `postgresql+psycopg2://` | `connect_timeout` (covers connecting only) |
+| `postgresql+asyncpg://` | `command_timeout` |
+| `postgresql+pg8000://` | `timeout` |
+| `mysql://`, `mysql+mysqldb://`, `mysql+pymysql://`, `mysql+asyncmy://` | `read_timeout` |
+| `mysql+mysqlconnector://` | `connection_timeout` (covers connecting only) |
+
+- `mariadb://` works like `mysql://`.
+- A plain `postgresql://` means psycopg2 before SQLAlchemy 2.1 and psycopg from
+  2.1 on. It is reported only if your project allows a version below 2.1, which
+  is read from the same files as the redis-py version.
+- Other drivers, such as SQLite, psycopg, aiomysql and pyodbc, are never reported.
+- An f-string such as `f"mysql://{user}:{password}@{host}/{name}"` is checked. If
+  the driver or the options cannot be seen, as in `create_engine(settings.URL)`,
+  the call only shows up with `TMO902`.
 
 ### Which redis-py you use
 
@@ -201,13 +229,62 @@ Redis 7.4.1 are real servers; MongoDB is a small fake that only answers `hello`.
 
 pymongo with `timeoutMS=0` or `socketTimeoutMS=0` was also blocked (on Linux).
 
-Two things to know:
+pymongo is a special case. When the whole server is frozen, its background check
+notices that in the end: without a timeout, a call gave an error after 27 to 58 s
+on Linux. When the server still answered that check but not the query, the call was
+still blocked after 270 s.
+
+### Measured for 0.3.0
+
+Python 3.13 on Linux (x86-64), December 2026, with the same scripts. PostgreSQL
+16 and MariaDB 10.11 are real servers. "Silent" is a server that accepts the
+connection and never answers (65 s limit). "Frozen" is a server that was stopped
+with SIGSTOP after the client connected (48 s limit).
+
+| Client | Silent | Frozen |
+|---|---|---|
+| mysqlclient 2.3.2 (`MySQLdb`, with MariaDB's C library) | blocked | blocked |
+| with `connect_timeout=3` | 3 s | blocked |
+| with `read_timeout=3` | blocked | 3 s |
+| PyMySQL 1.2.4 | blocked | blocked |
+| with `read_timeout=3` | 3 s | 3 s |
+| asyncmy 0.3.0 | blocked | blocked |
+| with `read_timeout=3` | 3 s | 3 s |
+| mysql-connector 26.10.0 | blocked | blocked |
+| with `connection_timeout=3` | 4 s | blocked |
+| pg8000 1.31.8 | blocked | blocked |
+| with `timeout=3` | 3 s | 3 s |
+| valkey 6.2.0 `ValkeyCluster`, `Sentinel` | blocked | not measured |
+| with `socket_timeout=2` | 2 s | not measured |
+| `urllib.request.urlopen` | blocked | not measured |
+| with `timeout=2` | 2 s | not measured |
+| `ftplib.FTP().connect()`, `smtplib.SMTP().connect()` | blocked | not measured |
+| with `timeout=2` | 2 s | not measured |
+
+SQLAlchemy 2.1.10 gave the same results as the drivers above, with the timeout in
+`connect_args`. With psycopg2 and `connect_timeout=3` it was 3 s for a silent
+server and blocked for a frozen one. With asyncpg and `command_timeout=3` it was
+5 s for a frozen one.
+
+There is no rule for these:
+
+- **psycopg 3.3.11:** gives up connecting after 130 s by default.
+- **paramiko 5.1.0:** `SSHClient.connect` gave an error after about 15 s.
+- **aiomysql 0.3.2:** blocked, also with `connect_timeout=3`, and it has no read
+  timeout. `asyncio.timeout()` around the call does work.
+- **valkey:** `from_url`, connection pools and `valkey.asyncio` have a 5 s default.
+
+Things to know:
 
 - **Retries multiply timeouts.** redis-py retries, so the real wait is several
   times the number you set.
 - **psycopg has no good setting for a frozen server.** With PostgreSQL frozen,
   `connect_timeout`, `statement_timeout`, `tcp_user_timeout` and keepalives did
   not make the query return. `TMO202` only protects the connect step.
+- **mysqlclient needs both settings.** `connect_timeout` covers connecting and
+  `read_timeout` covers queries. `TMO203` only checks `read_timeout`.
+- **mysql-connector has a separate `read_timeout` for queries** (3 s with
+  `read_timeout=3` and a frozen server). `TMO204` only checks the connect step.
 
 ## Other tools
 
@@ -217,7 +294,10 @@ this tool knows each library's own parameter names and defaults.
 
 ## Known limitations
 
-- Variables are not followed, and nothing is followed across files.
+- Variables are not followed, except for the late `connect()` calls above, and
+  nothing is followed across files.
+- A SQLAlchemy engine that never connects, for example in a unit test, is still
+  reported.
 - Calls with `*args` or `**kwargs` are skipped.
 - A name that may refer to two things at the point of the call is ignored, for
   example one import in `if` and a different one in `else`.
@@ -237,7 +317,9 @@ the tag `v<version>`. The [release workflow](https://github.com/YanpengQi7/flake
 builds the package, tests it and uploads it to PyPI.
 
 The measurement scripts need the client libraries installed. `run_frozen.py`
-also needs a PostgreSQL `bin` directory and a `redis-server` binary.
+also needs a PostgreSQL `bin` directory and the `redis-server`,
+`mariadb-install-db` and `mariadbd` binaries. `docs/record_demo.py` records the
+demo.
 
 ## License
 
