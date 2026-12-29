@@ -11,7 +11,32 @@ import sys
 import threading
 
 LIMIT = 120
+AIRFLOW = """
+import ftplib, imaplib
+from types import SimpleNamespace
+from airflow.providers.{module} import {hook} as Hook
+# Only for the calls without a port: use the test server as the default one.
+imaplib.IMAP4.__init__.__defaults__ = ("", PORT, *imaplib.IMAP4.__init__.__defaults__[2:])
+imaplib.IMAP4_SSL.__init__.__defaults__ = ("", PORT, *imaplib.IMAP4_SSL.__init__.__defaults__[2:])
+hook = Hook()
+hook.get_connection = lambda _: SimpleNamespace(
+    host="127.0.0.1", port={port}, login="u", password="p", extra_dejson={extra})
+hook.get_conn()"""
+
+
+def airflow(kind, hook, extra, port="PORT"):
+    code = AIRFLOW.format(module=f"{kind}.hooks.{kind}", hook=hook, extra=extra, port=port)
+    return [f"apache-airflow-providers-{kind}"], f"providers/{kind}/hooks/{kind}.py", code
+
+
 CASES = {
+    "airflow (FTP)": airflow("ftp", "FTPHook", {}),
+    "airflow (FTPS)": airflow("ftp", "FTPSHook", {}),
+    "airflow (FTPS, encoding)": airflow("ftp", "FTPSHook", {"encoding": "utf-8"}),
+    "airflow (IMAP over SSL)": airflow("imap", "ImapHook", {}),
+    "airflow (IMAP over SSL, default port)": airflow("imap", "ImapHook", {}, None),
+    "airflow (IMAP)": airflow("imap", "ImapHook", {"use_ssl": False}),
+    "airflow (IMAP, default port)": airflow("imap", "ImapHook", {"use_ssl": False}, None),
     "dagster (STARTTLS mail)": (["dagster"], "dagster/_utils/alert.py", """
 from dagster._utils.alert import send_email_via_starttls
 send_email_via_starttls("a@x", "pw", ["b@x"], "hi", "127.0.0.1", PORT, "a")"""),

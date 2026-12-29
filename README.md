@@ -44,7 +44,8 @@ keeps the connection open. Every call was still waiting when I stopped it:
 
 | Project | Reported line | Still waiting after |
 |---|---|---|
-| Apache Airflow, IMAP and FTP hooks | 6 calls, and a seventh since 0.3.0 | 10 min for the first 6 |
+| Airflow FTP provider 3.16.3, `FTPHook` and `FTPSHook` | [`ftp.py:92`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/ftp/src/airflow/providers/ftp/hooks/ftp.py#L92), [`:333`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/ftp/src/airflow/providers/ftp/hooks/ftp.py#L333), [`:337`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/ftp/src/airflow/providers/ftp/hooks/ftp.py#L337) | 2 min |
+| Airflow IMAP provider 3.13.2, `ImapHook` | [`imap.py:113`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/imap/src/airflow/providers/imap/hooks/imap.py#L113), [`:115`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/imap/src/airflow/providers/imap/hooks/imap.py#L115), [`:118`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/imap/src/airflow/providers/imap/hooks/imap.py#L118), [`:120`](https://github.com/apache/airflow/blob/d307d6e9a445cf24fae1bf118f5f213fa2b89b38/providers/imap/src/airflow/providers/imap/hooks/imap.py#L120) | 2 min |
 | Dagster 1.13.35, failure alerts by mail | [`alert.py:61`](https://github.com/dagster-io/dagster/blob/0706cc7f933f825ea3f66187156b1164620a7df9/python_modules/dagster/dagster/_utils/alert.py#L61), [`:76`](https://github.com/dagster-io/dagster/blob/0706cc7f933f825ea3f66187156b1164620a7df9/python_modules/dagster/dagster/_utils/alert.py#L76) | 2 min |
 | dagster-mysql 0.29.35, `wait_for_connection` | [`utils.py:159`](https://github.com/dagster-io/dagster/blob/0706cc7f933f825ea3f66187156b1164620a7df9/python_modules/libraries/dagster-mysql/dagster_mysql/utils.py#L159) | 2 min |
 | Feast 0.69.0, MySQL online store | [`mysql.py:51`](https://github.com/feast-dev/feast/blob/9fecb8b0aa6866b78e7ab542c3690099609b300c/sdk/python/feast/infra/online_stores/mysql_online_store/mysql.py#L51) | 2 min |
@@ -53,8 +54,8 @@ keeps the connection open. Every call was still waiting when I stopped it:
 | llama-index-readers-remote 0.7.0 | [`base.py:74`](https://github.com/run-llama/llama_index/blob/84453fa82764fb8053e4ab9e32d68be486f1230d/llama-index-integrations/readers/llama-index-readers-remote/llama_index/readers/remote/base.py#L74) | 2 min |
 
 [`run_projects.py`](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/run_projects.py)
-repeats all rows except Airflow, with the released packages, and prints the line
-that is still waiting. This shows that a call can hang, not how often it does.
+repeats all rows with the released packages and prints the line that is still
+waiting. This shows that a call can hang, not how often it does.
 Something around it, such as a job timeout, may still end it.
 
 As of December 29, 2026, the only fix I have proposed is
@@ -63,10 +64,14 @@ option to Airflow's FTP hooks. It is open and not merged. I have not reported th
 others yet.
 
 All rows except Airflow come from running the tool on 32 popular projects. It
-reported something in 24 of them. Many of those reports are in build scripts and
-test helpers, where a hang matters less. Three reports in Prefect were wrong,
-because the tool took the redis-py version from the development dependencies. This
-is fixed in version 0.3.1.
+reported something in 24 of them.
+[The scan](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.md)
+lists every project, commit and report, and
+[`scan_projects.py`](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.py)
+repeats it. Many of the reports are in build scripts and test helpers, where a
+hang matters less. The first scan also had three wrong reports in Prefect, because
+the tool took the redis-py version from the development dependencies. Version 0.3.1
+fixed this.
 
 ## Install
 
