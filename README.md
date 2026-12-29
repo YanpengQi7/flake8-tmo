@@ -37,13 +37,36 @@ hangs without closing the socket (a frozen process, a proxy that lost its
 backend) gives you nothing, and a client with no timeout waits for as long as
 that lasts.
 
-For example, version 0.2.0 reported 6 calls in the IMAP and FTP providers of
-[Apache Airflow](https://github.com/apache/airflow). I ran those hooks against
-local servers that stop answering at different points, and all 6 calls were still
-blocked when I stopped them after 10 minutes. I opened
-[a pull request](https://github.com/apache/airflow/pull/80116) that adds a
-timeout option to the FTP hooks. As of December 2026 it is open and not merged.
-Version 0.3.0 also finds a seventh call there, which blocked in the same way.
+## What it found in real projects
+
+I ran the code of these projects against a local server that stops answering but
+keeps the connection open. Every call was still waiting when I stopped it:
+
+| Project | Reported line | Still waiting after |
+|---|---|---|
+| Apache Airflow, IMAP and FTP hooks | 6 calls, and a seventh since 0.3.0 | 10 min for the first 6 |
+| Dagster 1.13.35, failure alerts by mail | [`alert.py:61`](https://github.com/dagster-io/dagster/blob/0706cc7f933f825ea3f66187156b1164620a7df9/python_modules/dagster/dagster/_utils/alert.py#L61), [`:76`](https://github.com/dagster-io/dagster/blob/0706cc7f933f825ea3f66187156b1164620a7df9/python_modules/dagster/dagster/_utils/alert.py#L76) | 2 min |
+| dagster-mysql 0.29.35, `wait_for_connection` | [`utils.py:159`](https://github.com/dagster-io/dagster/blob/0706cc7f933f825ea3f66187156b1164620a7df9/python_modules/libraries/dagster-mysql/dagster_mysql/utils.py#L159) | 2 min |
+| Feast 0.69.0, MySQL online store | [`mysql.py:51`](https://github.com/feast-dev/feast/blob/9fecb8b0aa6866b78e7ab542c3690099609b300c/sdk/python/feast/infra/online_stores/mysql_online_store/mysql.py#L51) | 2 min |
+| Great Expectations 1.25.0, `EmailAction` | [`actions.py:915`](https://github.com/great-expectations/great_expectations/blob/8af0e83b93a538f6a7e6438efdaa892ad2fb4f00/great_expectations/checkpoint/actions.py#L915) | 2 min |
+| prefect-email 0.5.2, `get_server` | [`credentials.py:204`](https://github.com/PrefectHQ/prefect/blob/8bf3b6013874753e0f6ec2883747a64369e9259b/src/integrations/prefect-email/prefect_email/credentials.py#L204) | 2 min |
+| llama-index-readers-remote 0.7.0 | [`base.py:74`](https://github.com/run-llama/llama_index/blob/84453fa82764fb8053e4ab9e32d68be486f1230d/llama-index-integrations/readers/llama-index-readers-remote/llama_index/readers/remote/base.py#L74) | 2 min |
+
+[`run_projects.py`](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/run_projects.py)
+repeats all rows except Airflow, with the released packages, and prints the line
+that is still waiting. This shows that a call can hang, not how often it does.
+Something around it, such as a job timeout, may still end it.
+
+As of December 29, 2026, the only fix I have proposed is
+[a pull request](https://github.com/apache/airflow/pull/80116) that adds a timeout
+option to Airflow's FTP hooks. It is open and not merged. I have not reported the
+others yet.
+
+All rows except Airflow come from running the tool on 32 popular projects. It
+reported something in 24 of them. Many of those reports are in build scripts and
+test helpers, where a hang matters less. Three reports in Prefect were wrong,
+because the tool took the redis-py version from the development dependencies. This
+is fixed after version 0.3.0.
 
 ## Install
 
@@ -178,6 +201,9 @@ your project allows from these files, next to the code or in a parent directory:
 - `pyproject.toml` (standard and Poetry tables), `setup.cfg`, `Pipfile`
 - `requirements*.txt` and `requirements/*.txt`, with the files they include by `-r`
 - `uv.lock` and `poetry.lock`, if the files above set no limit
+
+What the project always installs goes first. Extras, development groups and
+requirements files count only if the required dependencies set no limit.
 
 With only an upper limit, such as `redis<8`, it uses the newest version that
 fits. With no limit at all it stays quiet. You can also set the version, with
@@ -320,6 +346,17 @@ The measurement scripts need the client libraries installed. `run_frozen.py`
 also needs a PostgreSQL `bin` directory and the `redis-server`,
 `mariadb-install-db` and `mariadbd` binaries. `docs/record_demo.py` records the
 demo.
+
+## Related
+
+All of these are about one problem: a dependency that hangs without disconnecting.
+
+- [inference-outage-lab](https://github.com/YanpengQi7/inference-outage-lab)
+  measures what users see when an LLM server hangs.
+- [outage-proof](https://github.com/YanpengQi7/outage-proof) breaks the
+  dependencies of a Node.js app and shows what goes down with them.
+- [bowout](https://github.com/YanpengQi7/bowout) lets a Node.js service shut down
+  on time when a dependency is stuck.
 
 ## License
 

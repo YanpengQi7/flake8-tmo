@@ -294,6 +294,15 @@ def test_dependency_files(tmp_path, name, text, expected):
     assert for_file(str(tmp_path / "a.py"), "redis") == expected
 
 
+@pytest.mark.parametrize("required,expected", [("redis>=8.2", (8, 2)), ("redis>=6", (6,)), ("redis", (5, 2)), ("flask", (5, 2))])
+def test_required_version_goes_before_optional_ones(tmp_path, required, expected):
+    # Seen in Prefect: it requires redis>=8.2.0, and its development group says redis>=5.2.1.
+    (tmp_path / "pyproject.toml").write_text(
+        f"[project]\nname='x'\ndependencies=['{required}']\n[dependency-groups]\ndev=['redis>=5.2']\n")
+    (tmp_path / "requirements-dev.txt").write_text("redis>=5.3\n")
+    assert for_file(str(tmp_path / "a.py"), "redis") == expected
+
+
 @pytest.mark.parametrize("include", ["-r deps/base.txt", "-rdeps/base.txt", "--requirement deps/base.txt", "--requirement=deps/base.txt"])
 def test_included_requirements(tmp_path, include):
     (tmp_path / "requirements.txt").write_text(f"{include}\n-r missing.txt\n-r https://example.com/r.txt\n")
