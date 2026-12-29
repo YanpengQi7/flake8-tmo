@@ -1,0 +1,168 @@
+# flake8-tmo
+
+A flake8 plugin that finds database, Redis and network clients created without a
+timeout, where the library's default is to wait forever.
+
+```python
+# app.py
+import asyncpg
+import psycopg2
+
+db = psycopg2.connect(host="db.internal", dbname="app")
+
+
+async def main():
+    pool = await asyncpg.create_pool("postgresql://db.internal/app")
+```
+
+```console
+$ flake8 --select=TMO app.py
+app.py:5:6: TMO202 psycopg2.connect without connect_timeout can block forever while connecting
+app.py:9:18: TMO201 asyncpg.create_pool without command_timeout: queries can block forever
+```
+
+It only reads the syntax tree. It never imports or runs your code.
+
+## Why
+
+A server that refuses connections gives you an error at once. A server that
+hangs without closing the socket (a frozen process, a proxy that lost its
+backend) gives you nothing, and a client with no timeout waits for as long as
+that lasts.
+
+I ran into this in [saq](https://github.com/tobymao/saq/pull/337): with Redis
+frozen, a worker that got SIGTERM was still running 30 seconds later.
+
+This tool would **not** have reported that code with its default rules. saq
+builds its client from a URL, and the timeout could be inside the URL, so the
+call only shows up with `TMO902` turned on. The saq change also fixes a shutdown
+path, not a missing timeout. It is why I wrote this, not something the tool
+catches.
+
+## Install
+
+```console
+pip install git+https://github.com/YanpengQi7/flake8-tmo
+```
+
+Python 3.11 or newer. It is not on PyPI yet.
+
+As a pre-commit hook:
+
+```yaml
+repos:
+  - repo: https://github.com/YanpengQi7/flake8-tmo
+    rev: v0.1.0
+    hooks:
+      - id: flake8-tmo
+        exclude: ^tests/
+```
+
+As a GitHub Action (after `actions/setup-python`):
+
+```yaml
+- uses: YanpengQi7/flake8-tmo@v0.1.0
+  with:
+    paths: src
+```
+
+## Rules
+
+| Code | Reports | Any of these is enough |
+|---|---|---|
+| TMO101 | `redis.Redis`, `ConnectionPool`, `from_url` (sync and asyncio), only if your project allows redis-py < 8 | `socket_timeout` |
+| TMO102 | `valkey.Valkey`, `StrictValkey` (sync) | `socket_timeout` |
+| TMO201 | `asyncpg.connect`, `create_pool` | `command_timeout` |
+| TMO202 | `psycopg2.connect` (covers connecting only) | `connect_timeout`, also in the DSN |
+| TMO203 | `pymysql.connect` | `read_timeout` |
+| TMO204 | `mysql.connector.connect` | `connection_timeout`, `connect_timeout` |
+| TMO301 | pymongo and motor clients | `timeoutMS`, `socketTimeoutMS`, also in the URI |
+| TMO302 | pymemcache clients | `timeout` |
+| TMO401 | `aiohttp.ClientTimeout(...)` that drops the 300 s default | `total`, `sock_read` |
+| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client` | `timeout` |
+| TMO901 | off by default: the timeout is literally `None` | |
+| TMO902 | off by default: the URL or DSN is not a literal, so it cannot be checked | |
+
+Turn on the optional codes with `--extend-select=TMO901,TMO902`. `TMO902` is
+worth it if you want to be strict: `redis.from_url(settings.REDIS_URL)` is a
+very common way to build a client, and by default it is not reported.
+
+Silence one line with `# noqa: TMO101`.
+
+### Which redis-py you use
+
+redis-py 8.0 added a 5 second default timeout. `TMO101` reads the lowest version
+your project allows from `pyproject.toml`, `requirements*.txt`, `uv.lock` or
+`poetry.lock`. If it finds none, it stays quiet. You can also set it:
+
+```ini
+[flake8]
+tmo-min-versions = redis=7.4
+```
+
+## Measurements
+
+Python 3.13 on macOS (arm64), December 2026. "Blocked" means the call had not
+returned when the script gave up.
+
+Against a server that accepts the connection and never answers (65 s limit),
+from [`run_silent.py`](evidence/run_silent.py):
+
+| Client | Without a timeout | With one |
+|---|---|---|
+| redis-py 7.4.1 | blocked | `socket_timeout=2`: error after 17 s |
+| redis-py 8.2.1 (5 s default) | error after 60 s | `socket_timeout=2`: error after 26 s |
+| valkey 6.2.0, sync | blocked | not measured |
+| psycopg2 2.9.13 | blocked | `connect_timeout=3`: 3 s |
+| PyMySQL 1.2.4 | blocked | `read_timeout=3`: 3 s |
+| mysql-connector 26.10.0 | blocked | `connection_timeout=3`: 4 s |
+| pymemcache 4.0.0 | blocked | `timeout=2`: 2 s |
+| aiohttp 3.14.5, `ClientTimeout(connect=2)` | blocked | `ClientTimeout(sock_read=2)`: 2 s |
+| `smtplib`, `ftplib`, `imaplib`, `http.client`, `socket` | blocked | not measured |
+
+Against a server that is frozen with SIGSTOP after the client connected (48 s
+limit), from [`run_frozen.py`](evidence/run_frozen.py). PostgreSQL 16.2 and
+Redis 7.4.1 are real servers; MongoDB is a small fake that only answers `hello`.
+
+| Client | Without a timeout | With one |
+|---|---|---|
+| asyncpg 0.32.0 | blocked | `command_timeout=3`: 3 s |
+| redis-py 7.4.1 | blocked | `socket_timeout=2`: error after 18 s |
+| pymongo 4.20.3 | blocked | `timeoutMS=3000`: 3 s, `socketTimeoutMS=3000`: 14 s |
+
+Two things to know:
+
+- **Retries multiply timeouts.** redis-py retries, so the real wait is several
+  times the number you set.
+- **psycopg has no good setting for a frozen server.** With PostgreSQL frozen,
+  `connect_timeout`, `statement_timeout`, `tcp_user_timeout` and keepalives did
+  not make the query return. `TMO202` only protects the connect step.
+
+## Other tools
+
+Use ruff's `S113` or bandit's `B113` for `requests` and `httpx`; this plugin does
+not repeat them. `flake8-timeout` checks calls for an argument named `timeout`;
+this plugin knows each library's own parameter names and defaults.
+
+## Known limitations
+
+- Variables are not followed, and nothing is followed across files.
+- Calls with `*args` or `**kwargs` are skipped.
+- A name that is reassigned anywhere in a file is ignored in that whole file.
+- `if timeout is not None: f(timeout=timeout) else: f()` still reports the second call.
+- `[tool.poetry.dependencies]` is not read; `poetry.lock` is.
+- flake8 has to run on a Python new enough to parse your code.
+
+## Development
+
+```console
+pip install -e . pytest
+pytest
+```
+
+The measurement scripts need the client libraries installed. `run_frozen.py`
+also needs a PostgreSQL `bin` directory and a `redis-server` binary.
+
+## License
+
+MIT
