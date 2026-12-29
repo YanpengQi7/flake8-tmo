@@ -69,6 +69,9 @@ As a GitHub Action (after `actions/setup-python`):
     paths: src
 ```
 
+Both also fail on a file that flake8 cannot read or parse (`E9` codes), so a
+wrong path or a syntax error does not look like a pass.
+
 ## Rules
 
 | Code | Reports | Any of these is enough |

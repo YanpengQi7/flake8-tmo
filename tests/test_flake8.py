@@ -1,9 +1,12 @@
 """Run the real flake8 command, so the entry point and options are covered."""
+import pathlib
+import re
 import subprocess
 import sys
 
 import pytest
 
+ROOT = pathlib.Path(__file__).parent.parent
 
 SOURCE = """\
 import redis
@@ -60,3 +63,21 @@ def test_bad_min_versions_is_a_clear_error(tmp_path, value):
     assert out.returncode == 1
     assert "tmo-min-versions" in out.stdout + out.stderr
     assert "Traceback" not in out.stderr
+
+
+@pytest.mark.parametrize("file", ["action.yml", ".pre-commit-hooks.yaml"])
+@pytest.mark.parametrize("source,code", [
+    ("import psycopg2\npsycopg2.connect()\n", "TMO202"),
+    ("def broken(:\n", "E999"),
+    (None, "E902"),  # the path does not exist
+])
+def test_shipped_select_fails_when_it_should(tmp_path, file, source, code):
+    select = re.search(r"--select=\S+", (ROOT / file).read_text()).group()
+    if source:
+        (tmp_path / "app.py").write_text(source)
+    out = subprocess.run(
+        [sys.executable, "-m", "flake8", "--isolated", select, "app.py"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert code in out.stdout
+    assert out.returncode == 1

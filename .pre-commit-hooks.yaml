@@ -1,6 +1,6 @@
 - id: flake8-tmo
   name: missing client timeouts
   description: Find Redis, database and network clients created without a timeout.
-  entry: flake8 --select=TMO1,TMO2,TMO3,TMO4,TMO5
+  entry: flake8 --select=E9,TMO1,TMO2,TMO3,TMO4,TMO5
   language: python
   types_or: [python, pyi]

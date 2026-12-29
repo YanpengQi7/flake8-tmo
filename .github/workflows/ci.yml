@@ -26,3 +26,28 @@ jobs:
       - uses: ./
         with:
           paths: src
+      # The action must also fail when it should.
+      - run: |
+          mkdir bad
+          printf 'import psycopg2\npsycopg2.connect()\n' > bad/no_timeout.py
+          printf 'def broken(:\n' > bad/syntax_error.py
+      - id: no_timeout
+        uses: ./
+        continue-on-error: true
+        with:
+          paths: bad/no_timeout.py
+      - id: syntax_error
+        uses: ./
+        continue-on-error: true
+        with:
+          paths: bad/syntax_error.py
+      - id: missing_path
+        uses: ./
+        continue-on-error: true
+        with:
+          paths: bad/does_not_exist.py
+      - run: |
+          echo "$OUTCOMES"
+          test "$OUTCOMES" = "failure failure failure"
+        env:
+          OUTCOMES: ${{ steps.no_timeout.outcome }} ${{ steps.syntax_error.outcome }} ${{ steps.missing_path.outcome }}
