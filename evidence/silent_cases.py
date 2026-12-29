@@ -16,6 +16,20 @@ def redis_pool():
     import redis; redis.Redis(connection_pool=redis.ConnectionPool(host=H,port=P)).ping()
 def redis_async():
     import redis.asyncio as r; asyncio.run(r.Redis(host=H,port=P).ping())
+def redis_cluster():
+    from redis.cluster import RedisCluster; RedisCluster(host=H,port=P)
+def redis_cluster_t2():
+    from redis.cluster import RedisCluster; RedisCluster(host=H,port=P,socket_timeout=2)
+def redis_cluster_async():
+    from redis.asyncio.cluster import RedisCluster
+    async def f(): await RedisCluster(host=H,port=P).initialize()
+    asyncio.run(f())
+def redis_sentinel():
+    from redis.sentinel import Sentinel; Sentinel([(H,P)]).discover_master("m")
+def redis_sentinel_t2():
+    from redis.sentinel import Sentinel; Sentinel([(H,P)],socket_timeout=2).discover_master("m")
+def redis_sentinel_kwargs_no_timeout():
+    from redis.sentinel import Sentinel; Sentinel([(H,P)],socket_timeout=2,sentinel_kwargs={"password":"x"}).discover_master("m")
 def valkey_default():
     import valkey; valkey.Valkey(H,P).ping()
 def valkey_from_url():
@@ -26,6 +40,14 @@ def psycopg2_default():
     import psycopg2; psycopg2.connect(host=H,port=P,user="x",dbname="x")
 def psycopg2_t3():
     import psycopg2; psycopg2.connect(host=H,port=P,user="x",dbname="x",connect_timeout=3)
+def psycopg2_t0():
+    import psycopg2; psycopg2.connect(host=H,port=P,user="x",dbname="x",connect_timeout=0)
+def psycopg2_dsn_t0():
+    import psycopg2; psycopg2.connect(f"host={H} port={P} user=x dbname=x connect_timeout=0")
+def psycopg2_pool():
+    from psycopg2.pool import SimpleConnectionPool; SimpleConnectionPool(1,2,host=H,port=P,user="x",dbname="x")
+def psycopg2_pool_t3():
+    from psycopg2.pool import SimpleConnectionPool; SimpleConnectionPool(1,2,host=H,port=P,user="x",dbname="x",connect_timeout=3)
 def psycopg3_default():
     import psycopg; psycopg.connect(host=H,port=P,user="x",dbname="x")
 def asyncpg_default():
@@ -65,6 +87,8 @@ def aiohttp_CT_connect():
     import aiohttp; aio(aiohttp.ClientTimeout(connect=2))
 def aiohttp_CT_empty():
     import aiohttp; aio(aiohttp.ClientTimeout())
+def aiohttp_CT_zero():
+    import aiohttp; aio(aiohttp.ClientTimeout(total=0))
 def aiohttp_CT_sockread():
     import aiohttp; aio(aiohttp.ClientTimeout(sock_read=2))
 def urllib3_T_connect():

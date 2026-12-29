@@ -1,73 +1,181 @@
 """Find which library versions a project allows, from files next to the code."""
 from __future__ import annotations
 
+import configparser
 import re
+import sys
 import tomllib
+from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
+from typing import Any
 
 from packaging.requirements import InvalidRequirement, Requirement
+from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
 LOCKS = ("uv.lock", "poetry.lock")
+REQUIREMENTS = ("requirements*.txt", "requirements/*.txt")
+INCLUDE = re.compile(r"(?:-r|--requirement)[\s=]*(\S.*)")
+
+Declared = tuple[str, SpecifierSet]
+
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+    except (OSError, ValueError):
+        return ""
 
 
 def _toml(path: Path) -> dict:
     try:
-        return tomllib.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        return tomllib.loads(_read(path))
+    except ValueError:
         return {}
 
 
-def _requirements(root: Path) -> list[str]:
+# The files below belong to the user, so any value may have the wrong type.
+
+def _table(value: Any, *keys: str) -> dict:
+    for key in keys:
+        value = value.get(key) if isinstance(value, dict) else None
+    return value if isinstance(value, dict) else {}
+
+
+def _strings(value: Any) -> list[str]:
+    return [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
+
+
+def _parse(lines: Iterable[str]) -> Iterator[Declared]:
+    for line in lines:
+        try:
+            req = Requirement(line.strip())
+        except InvalidRequirement:
+            continue
+        yield canonicalize_name(req.name), req.specifier
+
+
+def _requirements_file(path: Path, seen: set[Path]) -> Iterator[str]:
+    path = path.resolve()
+    if path in seen:
+        return
+    seen.add(path)
+    text = re.sub(r"\\\r?\n", " ", _read(path))  # pip joins these lines too
+    for line in text.splitlines():
+        line = re.sub(r"(^|\s)#.*", "", line).strip()
+        if include := INCLUDE.fullmatch(line):
+            if "://" not in include[1]:
+                yield from _requirements_file(path.parent / include[1], seen)
+        else:
+            yield re.split(r"\s--?[a-zA-Z]", line)[0]  # drop --hash and other options
+
+
+def _setup_cfg(path: Path) -> Iterator[str]:
+    parser = configparser.RawConfigParser()
+    try:
+        parser.read_string(_read(path))
+    except configparser.Error:
+        return
+    values = [parser.get("options", "install_requires", fallback="")]
+    if parser.has_section("options.extras_require"):
+        values += [v for _, v in parser.items("options.extras_require")]
+    for value in values:
+        yield from value.splitlines() if "\n" in value else value.split(";")
+
+
+def _poetry(table: dict) -> Iterator[Declared]:
+    """Poetry and Pipfile style: name = "^5.0" or name = {version = "^5.0"}."""
+    for name, value in table.items():
+        for item in value if isinstance(value, list) else [value]:
+            text = item.get("version") if isinstance(item, dict) else item
+            if not isinstance(text, str):
+                continue
+            for part in text.split("|"):
+                found = re.findall(r"([\^~<>=!]*)\s*(\d[\w.*+!-]*)", part)
+                # only the lower limit matters here, so ^5.0 and ~5.0 are >=5.0
+                spec = ",".join(({"": "==", "=": "==", "^": ">=", "~": ">="}.get(op, op)) + v for op, v in found)
+                try:
+                    yield canonicalize_name(name), SpecifierSet(spec)
+                except InvalidSpecifier:
+                    pass
+
+
+def _declared(root: Path) -> Iterator[Declared]:
     data = _toml(root / "pyproject.toml")
-    project = data.get("project", {})
-    out = list(project.get("dependencies", []))
-    for group in project.get("optional-dependencies", {}).values():
-        out += group
-    for group in data.get("dependency-groups", {}).values():
-        out += [d for d in group if isinstance(d, str)]
-    for path in sorted(root.glob("requirements*.txt")):
-        out += re.split(r"\r?\n", path.read_text(encoding="utf-8", errors="ignore"))
-    return out
+    project = _table(data, "project")
+    yield from _parse(_strings(project.get("dependencies")))
+    for groups in (_table(project, "optional-dependencies"), _table(data, "dependency-groups")):
+        for group in groups.values():
+            yield from _parse(_strings(group))
+    poetry = _table(data, "tool", "poetry")
+    yield from _poetry(_table(poetry, "dependencies"))
+    yield from _poetry(_table(poetry, "dev-dependencies"))
+    for group in _table(poetry, "group").values():
+        yield from _poetry(_table(group, "dependencies"))
+    pipfile = _toml(root / "Pipfile")
+    yield from _poetry(_table(pipfile, "packages"))
+    yield from _poetry(_table(pipfile, "dev-packages"))
+    yield from _parse(_setup_cfg(root / "setup.cfg"))
+    seen: set[Path] = set()
+    for pattern in REQUIREMENTS:
+        for path in sorted(root.glob(pattern)):
+            yield from _parse(_requirements_file(path, seen))
+
+
+def _locked(root: Path) -> Iterator[Declared]:
+    for lock in LOCKS:
+        packages = _toml(root / lock).get("package")
+        for item in packages if isinstance(packages, list) else []:
+            name, version = (item.get("name"), item.get("version")) if isinstance(item, dict) else (0, 0)
+            if isinstance(name, str) and isinstance(version, str):
+                try:
+                    yield canonicalize_name(name), SpecifierSet(f"=={version}")
+                except InvalidSpecifier:
+                    pass
+
+
+def _just_below(release: tuple[int, ...]) -> tuple[int, ...]:
+    """(8, 0) -> (7, <very large>): the newest version that "<8.0" lets in."""
+    while release and release[-1] == 0:
+        release = release[:-1]
+    return (*release[:-1], release[-1] - 1, sys.maxsize) if release else (0,)
+
+
+def _limit(specs: SpecifierSet) -> tuple[int, ...] | None:
+    """The lowest version, or the highest if there is only an upper limit."""
+    lows, highs = [], []
+    for spec in specs:
+        try:
+            release = Version(spec.version.removesuffix(".*")).release
+        except InvalidVersion:
+            continue
+        if spec.operator in {">=", "==", "~=", ">", "==="}:
+            lows.append(release)
+        elif spec.operator in {"<", "<="}:
+            highs.append(_just_below(release) if spec.operator == "<" else release)
+    # with only "<6", a fresh install gets the newest 5.x
+    return max(lows) if lows else min(highs, default=None)
 
 
 @lru_cache(maxsize=None)
 def lowest_allowed(root: Path, package: str) -> tuple[int, ...] | None:
     """Lowest version of *package* that *root* declares, or None if unknown."""
-    lows: list[Version] = []
-    for text in _requirements(root):
-        try:
-            req = Requirement(text.split("#")[0].strip())
-        except InvalidRequirement:
-            continue
-        if canonicalize_name(req.name) != package:
-            continue
-        for spec in req.specifier:
-            if spec.operator in {">=", "==", "~=", ">", "==="}:
-                try:
-                    lows.append(Version(spec.version.replace(".*", "")))
-                except InvalidVersion:
-                    pass
-    if not lows:
-        for lock in LOCKS:
-            for item in _toml(root / lock).get("package", []):
-                if canonicalize_name(item.get("name", "")) == package:
-                    try:
-                        lows.append(Version(item["version"]))
-                    except (KeyError, InvalidVersion):
-                        pass
-    return min(lows).release if lows else None
+    for source in (_declared, _locked):
+        limits = [_limit(specs) for name, specs in source(root) if name == package]
+        found = [limit for limit in limits if limit is not None]
+        if found:
+            return min(found)
+    return None
 
 
 def for_file(filename: str, package: str) -> tuple[int, ...] | None:
     path = Path(filename).resolve()
     for parent in path.parents:
-        if any((parent / n).exists() for n in ("pyproject.toml", *LOCKS)) or any(parent.glob("requirements*.txt")):
-            found = lowest_allowed(parent, package)
-            if found is not None:
-                return found
+        found = lowest_allowed(parent, package)
+        if found is not None:
+            return found
         if (parent / ".git").exists():
             break
     return None

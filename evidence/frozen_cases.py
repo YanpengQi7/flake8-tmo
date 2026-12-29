@@ -32,6 +32,8 @@ def _m(**k):
 def mongo_default(): yield from _m()
 def mongo_connect_only(): yield from _m(connectTimeoutMS=2000,serverSelectionTimeoutMS=2000)
 def mongo_sock3(): yield from _m(socketTimeoutMS=3000)
+def mongo_sock0(): yield from _m(socketTimeoutMS=0)
+def mongo_t0(): yield from _m(timeoutMS=0)
 def mongo_t3(): yield from _m(timeoutMS=3000)
 g=globals()[n](); next(g); t=time.time()
 try: next(g); r="returned"

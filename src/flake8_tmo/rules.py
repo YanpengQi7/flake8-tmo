@@ -15,6 +15,9 @@ class Rule:
     url_position: int | None = None   # positional index of that URL/DSN
     lazy: frozenset[str] = frozenset()  # with no arguments, these do not connect yet
     fixed_in: tuple[str, tuple[int, ...]] | None = None
+    zero_is_forever: bool = False     # the library reads 0 as "no timeout"
+    nested: tuple[str, int] | None = None  # (keyword, index) of a dict used instead of the keywords
+    nested_message: str = ""
 
 
 def _names(prefixes: str, attrs: str) -> frozenset[str]:
@@ -30,22 +33,38 @@ REDIS_POOL = _names(
     "redis redis.connection redis.asyncio redis.asyncio.connection",
     "ConnectionPool BlockingConnectionPool",
 )
+REDIS_CLUSTER = _names("redis redis.cluster redis.asyncio redis.asyncio.cluster", "RedisCluster")
 
 RULES: tuple[Rule, ...] = (
     Rule(
         "TMO101", "{call} without socket_timeout can block forever (redis-py < 8)",
         REDIS_SYNC | REDIS_ASYNC | REDIS_POOL,
         frozenset({"socket_timeout"}),
-        positional=tuple((n, 4) for n in sorted(REDIS_SYNC)),
+        positional=tuple((n, 4) for n in sorted(REDIS_SYNC | REDIS_ASYNC)),
         skip_if=frozenset({"connection_pool"}),
         fixed_in=("redis", (8, 0)),
     ),
     Rule(
         "TMO101", "{call} without socket_timeout can block forever (redis-py < 8)",
-        REDIS_URL | frozenset(f"{n}.from_url" for n in REDIS_POOL),
+        REDIS_URL | frozenset(f"{n}.from_url" for n in REDIS_POOL | REDIS_CLUSTER),
         frozenset({"socket_timeout"}),
         url_args=("url",), url_position=0,
         fixed_in=("redis", (8, 0)),
+    ),
+    Rule(
+        "TMO101", "{call} without socket_timeout can block forever (redis-py < 8)",
+        REDIS_CLUSTER,
+        frozenset({"socket_timeout"}),
+        url_args=("url",),
+        fixed_in=("redis", (8, 0)),
+    ),
+    Rule(
+        "TMO101", "{call} without socket_timeout can block forever (redis-py < 8)",
+        _names("redis redis.sentinel redis.asyncio redis.asyncio.sentinel", "Sentinel"),
+        frozenset({"socket_timeout"}),
+        fixed_in=("redis", (8, 0)),
+        nested=("sentinel_kwargs", 2),
+        nested_message="{call}: sentinel_kwargs without socket_timeout can block forever (redis-py < 8)",
     ),
     Rule(
         "TMO102", "{call} without socket_timeout can block forever",
@@ -65,6 +84,15 @@ RULES: tuple[Rule, ...] = (
         frozenset({"connect_timeout"}),
         skip_if=frozenset({"async_", "async"}),  # libpq ignores connect_timeout there
         url_args=("dsn",), url_position=0,
+        zero_is_forever=True,
+    ),
+    Rule(
+        "TMO202", "{call} without connect_timeout can block forever while connecting",
+        _names("psycopg2.pool", "SimpleConnectionPool ThreadedConnectionPool"),
+        frozenset({"connect_timeout"}),
+        skip_if=frozenset({"async_", "async"}),
+        url_args=("dsn",), url_position=2,  # after minconn and maxconn
+        zero_is_forever=True,
     ),
     Rule(
         "TMO203", "{call} without read_timeout can block forever",
@@ -85,6 +113,7 @@ RULES: tuple[Rule, ...] = (
         }),
         frozenset({"timeoutMS", "socketTimeoutMS"}),
         url_args=("host",), url_position=0,
+        zero_is_forever=True,
     ),
     Rule(
         "TMO302", "{call} without timeout can block forever",
@@ -100,7 +129,10 @@ RULES: tuple[Rule, ...] = (
         "TMO401", "{call} without total or sock_read removes aiohttp's 300 s default",
         frozenset({"aiohttp.ClientTimeout", "aiohttp.client.ClientTimeout"}),
         frozenset({"total", "sock_read"}),
-        positional=(("aiohttp.ClientTimeout", 0), ("aiohttp.client.ClientTimeout", 0)),
+        positional=tuple(
+            (n, i) for n in ("aiohttp.ClientTimeout", "aiohttp.client.ClientTimeout") for i in (0, 2)
+        ),
+        zero_is_forever=True,
     ),
     Rule(
         "TMO501", "{call} without timeout can block forever",

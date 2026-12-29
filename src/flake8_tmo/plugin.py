@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import argparse
 import ast
+import re
 from collections.abc import Iterator
 from importlib.metadata import version
 from typing import Any, ClassVar
+
+from flake8.exceptions import ExecutionError
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 
 from .versions import for_file
 from .visitor import check
@@ -13,10 +18,15 @@ from .visitor import check
 def _versions(items: list[str]) -> dict[str, tuple[int, ...]]:
     out = {}
     for item in items:
-        name, sep, ver = item.partition("=")
-        if not sep:
-            raise ValueError(f"tmo-min-versions: expected name=version, got {item!r}")
-        out[name.strip().lower()] = tuple(int(p) for p in ver.split("."))
+        match = re.fullmatch(r"([\w.-]+)\s*(?:=|==|>=)\s*([^\s=]+)", item.strip())
+        try:
+            if not match:
+                raise InvalidVersion
+            out[canonicalize_name(match[1])] = Version(match[2]).release
+        except InvalidVersion:
+            raise ExecutionError(
+                f"tmo-min-versions: expected name=version, e.g. redis=7.4, got {item!r}"
+            ) from None
     return out
 
 

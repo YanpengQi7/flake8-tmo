@@ -47,6 +47,9 @@ pip install git+https://github.com/YanpengQi7/flake8-tmo
 
 Python 3.11 or newer. It is not on PyPI yet.
 
+This README describes `main`, which has fixes and rules that the `v0.1.0` tag
+used below does not have.
+
 As a pre-commit hook:
 
 ```yaml
@@ -70,10 +73,10 @@ As a GitHub Action (after `actions/setup-python`):
 
 | Code | Reports | Any of these is enough |
 |---|---|---|
-| TMO101 | `redis.Redis`, `ConnectionPool`, `from_url` (sync and asyncio), only if your project allows redis-py < 8 | `socket_timeout` |
+| TMO101 | `redis.Redis`, `ConnectionPool`, `RedisCluster`, `Sentinel`, `from_url` (sync and asyncio), only if your project allows redis-py < 8 | `socket_timeout` |
 | TMO102 | `valkey.Valkey`, `StrictValkey` (sync) | `socket_timeout` |
 | TMO201 | `asyncpg.connect`, `create_pool` | `command_timeout` |
-| TMO202 | `psycopg2.connect` (covers connecting only) | `connect_timeout`, also in the DSN |
+| TMO202 | `psycopg2.connect`, `psycopg2.pool` classes (covers connecting only) | `connect_timeout`, also in the DSN |
 | TMO203 | `pymysql.connect` | `read_timeout` |
 | TMO204 | `mysql.connector.connect` | `connection_timeout`, `connect_timeout` |
 | TMO301 | pymongo and motor clients | `timeoutMS`, `socketTimeoutMS`, also in the URI |
@@ -87,13 +90,26 @@ Turn on the optional codes with `--extend-select=TMO901,TMO902`. `TMO902` is
 worth it if you want to be strict: `redis.from_url(settings.REDIS_URL)` is a
 very common way to build a client, and by default it is not reported.
 
+For psycopg2, pymongo and `aiohttp.ClientTimeout`, a timeout of `0` means "wait
+forever", so it is reported under the rule's own code.
+
+A `Sentinel` uses `sentinel_kwargs`, when you pass it, to look up the master. So
+`Sentinel(hosts, socket_timeout=1, sentinel_kwargs={"password": p})` is reported:
+that lookup has no timeout.
+
 Silence one line with `# noqa: TMO101`.
 
 ### Which redis-py you use
 
 redis-py 8.0 added a 5 second default timeout. `TMO101` reads the lowest version
-your project allows from `pyproject.toml`, `requirements*.txt`, `uv.lock` or
-`poetry.lock`. If it finds none, it stays quiet. You can also set it:
+your project allows from these files, next to the code or in a parent directory:
+
+- `pyproject.toml` (standard and Poetry tables), `setup.cfg`, `Pipfile`
+- `requirements*.txt` and `requirements/*.txt`, with the files they include by `-r`
+- `uv.lock` and `poetry.lock`, if the files above set no limit
+
+With only an upper limit, such as `redis<8`, it uses the newest version that
+fits. With no limit at all it stays quiet. You can also set the version:
 
 ```ini
 [flake8]
@@ -113,12 +129,21 @@ from [`run_silent.py`](evidence/run_silent.py):
 | redis-py 7.4.1 | blocked | `socket_timeout=2`: error after 17 s |
 | redis-py 8.2.1 (5 s default) | error after 60 s | `socket_timeout=2`: error after 26 s |
 | valkey 6.2.0, sync | blocked | not measured |
+| redis-py 7.4.1, `RedisCluster` | blocked | `socket_timeout=2`: error after 3 s |
+| redis-py 7.4.1, `Sentinel.discover_master` | blocked | `socket_timeout=2`: error after 15 s |
 | psycopg2 2.9.13 | blocked | `connect_timeout=3`: 3 s |
 | PyMySQL 1.2.4 | blocked | `read_timeout=3`: 3 s |
 | mysql-connector 26.10.0 | blocked | `connection_timeout=3`: 4 s |
 | pymemcache 4.0.0 | blocked | `timeout=2`: 2 s |
 | aiohttp 3.14.5, `ClientTimeout(connect=2)` | blocked | `ClientTimeout(sock_read=2)`: 2 s |
 | `smtplib`, `ftplib`, `imaplib`, `http.client`, `socket` | blocked | not measured |
+
+The `RedisCluster` and `Sentinel` rows were measured on Linux. In the same run
+these were still blocked after 65 s: psycopg2 with `connect_timeout=0`,
+`psycopg2.pool.SimpleConnectionPool` without a timeout,
+`aiohttp.ClientTimeout(total=0)`, and `Sentinel` with a `sentinel_kwargs` that
+has no `socket_timeout`. With redis-py 8.2.1, `RedisCluster` and `Sentinel`
+gave an error after 6 s.
 
 Against a server that is frozen with SIGSTOP after the client connected (48 s
 limit), from [`run_frozen.py`](evidence/run_frozen.py). PostgreSQL 16.2 and
@@ -129,6 +154,8 @@ Redis 7.4.1 are real servers; MongoDB is a small fake that only answers `hello`.
 | asyncpg 0.32.0 | blocked | `command_timeout=3`: 3 s |
 | redis-py 7.4.1 | blocked | `socket_timeout=2`: error after 18 s |
 | pymongo 4.20.3 | blocked | `timeoutMS=3000`: 3 s, `socketTimeoutMS=3000`: 14 s |
+
+pymongo with `timeoutMS=0` or `socketTimeoutMS=0` was also blocked (on Linux).
 
 Two things to know:
 
@@ -148,9 +175,9 @@ this plugin knows each library's own parameter names and defaults.
 
 - Variables are not followed, and nothing is followed across files.
 - Calls with `*args` or `**kwargs` are skipped.
-- A name that is reassigned anywhere in a file is ignored in that whole file.
+- A name that may refer to two things at the point of the call is ignored, for
+  example one import in `if` and a different one in `else`.
 - `if timeout is not None: f(timeout=timeout) else: f()` still reports the second call.
-- `[tool.poetry.dependencies]` is not read; `poetry.lock` is.
 - flake8 has to run on a Python new enough to parse your code.
 
 ## Development

@@ -1,65 +1,33 @@
 from __future__ import annotations
 
 import ast
+import re
 from collections.abc import Callable, Iterator
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qsl, urlsplit
 
+from .names import Names
 from .rules import BY_TARGET, Rule
 
 Finding = tuple[int, int, str]
+DSN = re.compile(r"(\w+)\s*=\s*('(?:[^'\\]|\\.)*'|\S*)")  # libpq "key=value key='value'"
 
 
-class Imports(ast.NodeVisitor):
-    """Collect import bindings; drop any name that is also bound another way."""
+def _literal(expr: ast.expr) -> object:
+    """The value of a literal, or ... if it is not one."""
+    try:
+        return ast.literal_eval(expr)
+    except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+        return ...
 
-    def __init__(self) -> None:
-        self.names: dict[str, str] = {}
-        self.rebound: set[str] = set()
 
-    def _bind(self, local: str, target: str) -> None:
-        old = self.names.setdefault(local, target)
-        if old != target:
-            self.rebound.add(local)  # two different imports: ambiguous
-
-    def visit_Import(self, node: ast.Import) -> None:
-        for a in node.names:
-            if a.asname:
-                self._bind(a.asname, a.name)
-            else:
-                top = a.name.split(".")[0]
-                self._bind(top, top)
-
-    def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-        for a in node.names:
-            local = a.asname or a.name
-            if node.level or not node.module:
-                self.rebound.add(local)
-            elif a.name != "*":
-                self._bind(local, f"{node.module}.{a.name}")
-
-    def visit_Name(self, node: ast.Name) -> None:
-        if isinstance(node.ctx, ast.Store):
-            self.rebound.add(node.id)
-
-    def visit_arg(self, node: ast.arg) -> None:
-        self.rebound.add(node.arg)
-        self.generic_visit(node)
-
-    def _definition(self, node: ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef) -> None:
-        self.rebound.add(node.name)
-        self.generic_visit(node)
-
-    visit_FunctionDef = visit_AsyncFunctionDef = visit_ClassDef = _definition
-
-    def resolve(self, node: ast.expr) -> str | None:
-        parts: list[str] = []
-        while isinstance(node, ast.Attribute):
-            parts.append(node.attr)
-            node = node.value
-        if not isinstance(node, ast.Name) or node.id in self.rebound:
-            return None
-        base = self.names.get(node.id)
-        return ".".join([base, *reversed(parts)]) if base else None
+def _no_limit(value: object, rule: Rule) -> bool:
+    """True for a 0 that the library reads as "wait forever"."""
+    if not rule.zero_is_forever or not isinstance(value, (int, float, str)):
+        return False
+    try:
+        return float(value) <= 0
+    except (ValueError, OverflowError):
+        return False
 
 
 def _url(call: ast.Call, rule: Rule) -> ast.expr | None:
@@ -71,20 +39,25 @@ def _url(call: ast.Call, rule: Rule) -> ast.expr | None:
     return None
 
 
-def _url_state(expr: ast.expr, rule: Rule) -> bool | None:
-    """True: timeout is in the URL. False: it is not. None: cannot tell."""
+def _url_state(expr: ast.expr, rule: Rule) -> str:
+    """"set", "missing", "no limit", or "unknown" if we cannot tell."""
+    if isinstance(expr, (ast.List, ast.Tuple)):  # pymongo takes a list of hosts
+        states = {_url_state(item, rule) for item in expr.elts}
+        return next((s for s in ("set", "unknown", "no limit") if s in states), "missing")
     if not (isinstance(expr, ast.Constant) and isinstance(expr.value, str)):
-        return None
-    wanted = {k.lower() for k in rule.any_of}
+        return "unknown"
     if "://" in expr.value:
         try:
-            query = urlsplit(expr.value).query
+            pairs = parse_qsl(urlsplit(expr.value).query, keep_blank_values=True)
         except ValueError:  # malformed URL
-            return None
-        found = {k.lower() for k in parse_qs(query, keep_blank_values=True)}
-    else:  # libpq "key=value" DSN or a bare host name
-        found = {p.split("=", 1)[0].strip().lower() for p in expr.value.split() if "=" in p}
-    return bool(wanted & found)
+            return "unknown"
+    else:
+        pairs = [(k, v.strip("'")) for k, v in DSN.findall(expr.value)]
+    wanted = {k.lower() for k in rule.any_of}
+    given = [v for k, v in pairs if k.lower() in wanted]
+    if not given:
+        return "missing"
+    return "no limit" if all(_no_limit(v, rule) for v in given) else "set"
 
 
 def _at_least(version: tuple[int, ...], wanted: tuple[int, ...]) -> bool:
@@ -93,44 +66,67 @@ def _at_least(version: tuple[int, ...], wanted: tuple[int, ...]) -> bool:
     return version + (0,) * (size - len(version)) >= wanted + (0,) * (size - len(wanted))
 
 
+def _nested(call: ast.Call, kws: dict, rule: Rule) -> ast.expr | None:
+    """The options dict that the library uses instead of the plain keywords."""
+    if rule.nested is None:
+        return None
+    name, position = rule.nested
+    expr = kws.get(name) or (call.args[position] if len(call.args) > position else None)
+    return None if expr is None or _literal(expr) is None else expr
+
+
+def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str | None:
+    kws = {k.arg: k.value for k in call.keywords}
+    if None in kws or any(isinstance(a, ast.Starred) for a in call.args):
+        return None
+    if name in rule.lazy and not call.args and "host" not in kws:
+        return None
+    if rule.skip_if & kws.keys():
+        return None
+    message = rule.message.format(call=name)
+    nested = _nested(call, kws, rule)
+    if nested is not None:
+        if not isinstance(nested, ast.Dict) or not all(isinstance(k, ast.Constant) for k in nested.keys):
+            return None
+        kws = {k.value: v for k, v in zip(nested.keys, nested.values)}
+        message = rule.nested_message.format(call=name)
+    given = [kws[k] for k in rule.any_of if k in kws]
+    given += [call.args[i] for t, i in rule.positional if t == name and len(call.args) > i]
+    state = "missing"
+    if given:
+        values = [_literal(v) for v in given]
+        if all(v is None for v in values):
+            return f"TMO901 {name}: timeout explicitly disabled with None"
+        if not all(v is None or _no_limit(v, rule) for v in values):
+            return None
+        state = "no limit"
+    elif (url := _url(call, rule)) is not None:
+        state = _url_state(url, rule)
+        if state == "set":
+            return None
+        if state == "unknown":
+            return f"TMO902 {name}: no timeout here, and the URL cannot be checked"
+    if rule.fixed_in:
+        low = lowest(rule.fixed_in[0])
+        # unknown: a fresh install gets the fixed version
+        if low is None or _at_least(low, rule.fixed_in[1]):
+            return None
+    if state == "no limit":
+        return f"{rule.code} {name}: a timeout of 0 means no limit here, so it can block forever"
+    return f"{rule.code} {message}"
+
+
 def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Iterator[Finding]:
     """*lowest* maps a package name to the lowest version the project allows."""
-    imports = Imports()
-    imports.visit(tree)
-    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call)]
-    default_timeout = any(imports.resolve(c.func) == "socket.setdefaulttimeout" for c in calls)
-    for call in calls:
-        name = imports.resolve(call.func)
-        rule = BY_TARGET.get(name) if name else None
-        if rule is None or name is None:
+    calls = list(Names(tree).resolved())
+    default_timeout = any(
+        name == "socket.setdefaulttimeout" and call.args and _literal(call.args[0]) is not None
+        for call, name in calls
+    )
+    for call, name in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
+        rule = BY_TARGET.get(name)
+        if rule is None or (rule.code == "TMO501" and default_timeout):
             continue
-        if rule.code == "TMO501" and default_timeout:
-            continue
-        kws = {k.arg: k.value for k in call.keywords}
-        if None in kws or any(isinstance(a, ast.Starred) for a in call.args):
-            continue
-        if name in rule.lazy and not call.args and "host" not in kws:
-            continue
-        if rule.skip_if & kws.keys():
-            continue
-        where = (call.lineno, call.col_offset)
-        given = [kws[k] for k in rule.any_of if k in kws]
-        given += [call.args[i] for t, i in rule.positional if t == name and len(call.args) > i]
-        if given:
-            if all(isinstance(v, ast.Constant) and v.value is None for v in given):
-                yield (*where, f"TMO901 {name}: timeout explicitly disabled with None")
-            continue
-        url = _url(call, rule)
-        if url is not None:
-            state = _url_state(url, rule)
-            if state:
-                continue
-            if state is None:
-                yield (*where, f"TMO902 {name}: no timeout here, and the URL cannot be checked")
-                continue
-        if rule.fixed_in:
-            low = lowest(rule.fixed_in[0])
-            # unknown: a fresh install gets the fixed version
-            if low is None or _at_least(low, rule.fixed_in[1]):
-                continue
-        yield (*where, f"{rule.code} {rule.message.format(call=name)}")
+        text = _check_call(call, name, rule, lowest)
+        if text:
+            yield call.lineno, call.col_offset, text
