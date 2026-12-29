@@ -47,15 +47,12 @@ pip install git+https://github.com/YanpengQi7/flake8-tmo
 
 Python 3.11 or newer. It is not on PyPI yet.
 
-This README describes `main`, which has fixes and rules that the `v0.1.0` tag
-used below does not have.
-
 As a pre-commit hook:
 
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.1.0
+    rev: v0.1.1
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -64,7 +61,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.1.0
+- uses: YanpengQi7/flake8-tmo@v0.1.1
   with:
     paths: src
 ```
