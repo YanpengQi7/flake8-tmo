@@ -170,6 +170,20 @@ def lowest_allowed(root: Path, package: str) -> tuple[int, ...] | None:
     return None
 
 
+def parse_minimums(items: Iterable[str]) -> dict[str, tuple[int, ...]]:
+    """Read "name=version" settings such as redis=7.4."""
+    out = {}
+    for item in items:
+        match = re.fullmatch(r"([\w.-]+)\s*(?:=|==|>=)\s*([^\s=]+)", item.strip())
+        try:
+            if not match:
+                raise InvalidVersion
+            out[canonicalize_name(match[1])] = Version(match[2]).release
+        except InvalidVersion:
+            raise ValueError(f"expected name=version, e.g. redis=7.4, got {item!r}") from None
+    return out
+
+
 def for_file(filename: str, package: str) -> tuple[int, ...] | None:
     path = Path(filename).resolve()
     for parent in path.parents:

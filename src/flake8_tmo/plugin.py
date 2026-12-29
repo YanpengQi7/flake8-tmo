@@ -2,32 +2,15 @@ from __future__ import annotations
 
 import argparse
 import ast
-import re
 from collections.abc import Iterator
 from importlib.metadata import version
 from typing import Any, ClassVar
 
 from flake8.exceptions import ExecutionError
-from packaging.utils import canonicalize_name
-from packaging.version import InvalidVersion, Version
 
-from .versions import for_file
+from .rules import OPTIONAL_CODES
+from .versions import for_file, parse_minimums
 from .visitor import check
-
-
-def _versions(items: list[str]) -> dict[str, tuple[int, ...]]:
-    out = {}
-    for item in items:
-        match = re.fullmatch(r"([\w.-]+)\s*(?:=|==|>=)\s*([^\s=]+)", item.strip())
-        try:
-            if not match:
-                raise InvalidVersion
-            out[canonicalize_name(match[1])] = Version(match[2]).release
-        except InvalidVersion:
-            raise ExecutionError(
-                f"tmo-min-versions: expected name=version, e.g. redis=7.4, got {item!r}"
-            ) from None
-    return out
 
 
 class Plugin:
@@ -45,11 +28,14 @@ class Plugin:
             "--tmo-min-versions", default="", parse_from_config=True, comma_separated_list=True,
             help="Lowest library versions you support, e.g. redis=8.0",
         )
-        parser.extend_default_ignore(["TMO901", "TMO902"])
+        parser.extend_default_ignore(list(OPTIONAL_CODES))
 
     @classmethod
     def parse_options(cls, options: argparse.Namespace) -> None:
-        cls.versions = _versions([i for i in options.tmo_min_versions if i])
+        try:
+            cls.versions = parse_minimums(i for i in options.tmo_min_versions if i)
+        except ValueError as error:
+            raise ExecutionError(f"tmo-min-versions: {error}") from None
 
     def run(self) -> Iterator[tuple[int, int, str, type]]:
         def lowest(package: str) -> tuple[int, ...] | None:

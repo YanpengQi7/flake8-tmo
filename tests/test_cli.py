@@ -1,0 +1,273 @@
+"""Run the flake8-tmo command the way a user does."""
+import os
+import subprocess
+import sys
+import sysconfig
+from importlib.metadata import version
+from pathlib import Path
+
+import pytest
+
+BAD = "import psycopg2\npsycopg2.connect()\n"
+BAD_LINE = ":2:1: TMO202 psycopg2.connect without connect_timeout can block forever while connecting"
+GOOD = "import psycopg2\npsycopg2.connect(connect_timeout=3)\n"
+
+
+def tmo(cwd, *args, **kwargs):
+    out = subprocess.run(
+        [sys.executable, "-m", "flake8_tmo", *map(str, args)],
+        cwd=cwd, capture_output=True, text=True, encoding="utf-8", timeout=60, **kwargs,
+    )
+    assert "Traceback" not in out.stderr, out.stderr
+    return out
+
+
+def write(root, files):
+    for name, source in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(source if isinstance(source, bytes) else source.encode())
+
+
+def reported(out):
+    return [line.split(":")[0].replace(os.sep, "/") for line in out.stdout.splitlines()]
+
+
+# what it prints and returns
+
+def test_findings(tmp_path):
+    write(tmp_path, {"pkg/a.py": BAD, "ok.py": GOOD})
+    out = tmo(tmp_path, ".")
+    assert out.stdout == f"{Path('pkg/a.py')}{BAD_LINE}\n"
+    assert out.stderr == "1 problem in 2 files.\n"
+    assert out.returncode == 1
+
+
+def test_no_findings(tmp_path):
+    write(tmp_path, {"ok.py": GOOD, "empty.py": ""})
+    out = tmo(tmp_path, ".")
+    assert (out.returncode, out.stdout, out.stderr) == (0, "", "0 problems in 2 files.\n")
+
+
+def test_no_arguments_means_the_current_directory(tmp_path):
+    write(tmp_path, {"a.py": BAD})
+    assert reported(tmo(tmp_path)) == ["a.py"]
+
+
+def test_installed_script(tmp_path):
+    write(tmp_path, {"a.py": BAD})
+    script = Path(sysconfig.get_path("scripts")) / ("flake8-tmo.exe" if os.name == "nt" else "flake8-tmo")
+    out = subprocess.run([script, "."], cwd=tmp_path, capture_output=True, text=True)
+    assert out.returncode == 1
+    assert BAD_LINE in out.stdout
+
+
+def test_version(tmp_path):
+    assert tmo(tmp_path, "--version").stdout.strip() == f"flake8-tmo {version('flake8-tmo')}"
+
+
+# nothing that was not checked may look like a pass
+
+@pytest.mark.parametrize("name,source,message", [
+    ("broken.py", "def broken(:\n", "broken.py:1: error: cannot parse"),
+    ("latin.py", b"x = '\xe9'\n", "latin.py:1: error: cannot parse"),
+    ("codec.py", "# coding: nonsense\n", "codec.py: error: cannot parse"),
+    ("null.py", b"x = 1\0\n", "error: cannot parse"),
+    ("deep.py", "x = " + "-" * 100_000 + "1\n", "error: cannot parse"),
+])
+def test_file_that_does_not_parse(tmp_path, name, source, message):
+    write(tmp_path, {name: source, "a.py": BAD, "z.py": BAD})
+    out = tmo(tmp_path, ".")
+    assert out.returncode == 2
+    assert message in out.stderr
+    assert reported(out) == ["a.py", "z.py"]  # the other files are still checked
+    assert "1 error: not everything was checked." in out.stderr
+
+
+def test_missing_path(tmp_path):
+    write(tmp_path, {"a.py": GOOD})
+    out = tmo(tmp_path, "a.py", "nope.py", "nope/")
+    assert out.returncode == 2
+    assert "nope.py: error: No such file or directory" in out.stderr
+    assert "nope/: error:" in out.stderr
+
+
+@pytest.mark.parametrize("args", [["docs"], [".", "--exclude=*.py"]])
+def test_directory_without_python_files(tmp_path, args):
+    write(tmp_path, {"docs/readme.md": "", "a.py": GOOD})
+    out = tmo(tmp_path, *args)
+    assert out.returncode == 2
+    assert "error: no Python files found" in out.stderr
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs symlinks and pipes")
+def test_broken_link_and_pipe(tmp_path):
+    write(tmp_path, {"a.py": GOOD})
+    (tmp_path / "link.py").symlink_to("nowhere.py")
+    os.mkfifo(tmp_path / "pipe.py")
+    out = tmo(tmp_path, ".")
+    assert out.returncode == 2
+    assert "link.py: error: No such file" in out.stderr
+    assert "pipe.py: error: not a regular file" in out.stderr
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="root can read everything")
+def test_unreadable_file_and_directory(tmp_path):
+    write(tmp_path, {"a.py": GOOD, "secret.py": GOOD, "private/b.py": BAD})
+    (tmp_path / "secret.py").chmod(0)
+    (tmp_path / "private").chmod(0)
+    try:
+        out = tmo(tmp_path, ".")
+    finally:
+        (tmp_path / "private").chmod(0o700)
+    assert out.returncode == 2
+    assert "secret.py: error: Permission denied" in out.stderr
+    assert "private: error: Permission denied" in out.stderr
+
+
+@pytest.mark.parametrize("args", [
+    ["--min-versions=redis"], ["--min-versions=redis<8"], ["--extend-select=TMO92"],
+    ["--ignore=E501"], ["--nonsense"],
+])
+def test_bad_option(tmp_path, args):
+    write(tmp_path, {"a.py": GOOD})
+    assert tmo(tmp_path, ".", *args).returncode == 2
+
+
+@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX shell")
+def test_closed_output_is_not_a_crash(tmp_path):
+    write(tmp_path, {"a.py": "import psycopg2\n" + "psycopg2.connect()\n" * 5000})
+    out = subprocess.run(
+        f'"{sys.executable}" -m flake8_tmo . | head -n 1', shell=True,
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    assert BAD_LINE in out.stdout
+    assert "Traceback" not in out.stderr and "Exception ignored" not in out.stderr
+
+
+# which files it looks at
+
+def test_skipped_directories(tmp_path):
+    write(tmp_path, {
+        "src/a.py": BAD, ".github/b.py": BAD, "build/c.py": BAD, "note.txt": BAD,
+        ".git/x.py": BAD, ".tox/x.py": BAD, "node_modules/x.py": BAD, "old.egg/x.py": BAD,
+        "my-env/pyvenv.cfg": "", "my-env/lib/x.py": BAD,
+        "conda/conda-meta/history": "", "conda/lib/x.py": BAD,
+    })
+    assert reported(tmo(tmp_path, ".")) == [".github/b.py", "build/c.py", "src/a.py"]
+
+
+def test_a_path_you_name_is_always_checked(tmp_path):
+    write(tmp_path, {"env/pyvenv.cfg": "", "env/x.py": BAD, "script": BAD})
+    assert reported(tmo(tmp_path, "env", "script")) == ["env/x.py", "script"]
+
+
+@pytest.mark.parametrize("args,expected", [
+    (["--exclude=tests"], ["src/gen/b.py", "src/x_pb2.py"]),
+    (["--exclude=tests/"], ["src/gen/b.py", "src/tests/c.py", "src/x_pb2.py"]),
+    (["--exclude=src/gen", "--exclude=*_pb2.py"], ["src/tests/c.py", "tests/a.py"]),
+    (["--exclude=./src/gen, *_pb2.py ,tests"], []),
+    (["--exclude=src/*/b.py"], ["src/tests/c.py", "src/x_pb2.py", "tests/a.py"]),
+])
+def test_exclude(tmp_path, args, expected):
+    write(tmp_path, {
+        "tests/a.py": BAD, "src/gen/b.py": BAD, "src/tests/c.py": BAD, "src/x_pb2.py": BAD, "ok.py": GOOD,
+    })
+    assert sorted(reported(tmo(tmp_path, ".", *args))) == expected
+    assert sorted(reported(tmo(tmp_path, tmp_path, *args))) == [str(tmp_path / e).replace(os.sep, "/") for e in expected]
+
+
+def test_a_file_named_twice_is_reported_once(tmp_path):
+    write(tmp_path, {"a.py": BAD})
+    assert reported(tmo(tmp_path, "a.py", ".", tmp_path / "a.py")) == ["a.py"]
+
+
+# which findings it reports
+
+OPTIONAL = "import redis\nredis.Redis(socket_timeout=None)\nredis.from_url(URL)\n"
+
+
+def found(out):
+    return [line.split()[1] for line in out.stdout.splitlines()]
+
+
+def test_optional_codes(tmp_path):
+    write(tmp_path, {"a.py": OPTIONAL})
+    out = tmo(tmp_path, ".")
+    assert found(out) == [] and out.returncode == 0
+    assert "1 more call with a URL that is not a literal: add --extend-select=TMO902" in out.stderr
+    assert "more call" not in tmo(tmp_path, ".", "--ignore=TMO902").stderr
+    out = tmo(tmp_path, ".", "--extend-select=TMO902")
+    assert found(out) == ["TMO902"] and out.returncode == 1
+    assert "more call" not in out.stderr
+    assert found(tmo(tmp_path, ".", "--extend-select=TMO901,TMO902")) == ["TMO901", "TMO902"]
+
+
+def test_ignore(tmp_path):
+    write(tmp_path, {"a.py": BAD + "import smtplib\nsmtplib.SMTP('h')\n"})
+    assert found(tmo(tmp_path, ".")) == ["TMO202", "TMO501"]
+    assert found(tmo(tmp_path, ".", "--ignore=TMO5")) == ["TMO202"]
+    out = tmo(tmp_path, ".", "--ignore=TMO202, TMO501")
+    assert found(out) == [] and out.returncode == 0
+
+
+def test_redis_version(tmp_path):
+    write(tmp_path, {"app/a.py": "import redis\nredis.Redis()\n"})
+    assert found(tmo(tmp_path, ".")) == []
+    assert found(tmo(tmp_path, ".", "--min-versions=redis=7.4")) == ["TMO101"]
+    write(tmp_path, {"pyproject.toml": "[project]\ndependencies = ['redis>=5']\n"})
+    assert found(tmo(tmp_path, ".")) == ["TMO101"]
+    assert found(tmo(tmp_path / "app", "a.py")) == ["TMO101"]
+    assert found(tmo(tmp_path, ".", "--min-versions=redis=8")) == []
+
+
+# the same comments silence the same lines as in flake8
+
+NOQA = """\
+import psycopg2
+psycopg2.connect()  # noqa
+psycopg2.connect()  # NOQA:TMO202
+psycopg2.connect()  # noqa: E501, TMO2
+psycopg2.connect()  # noqa: E501 TMO202 because of this
+psycopg2.connect()  # noqa: E501
+psycopg2.connect()  # noqa: tmo202
+psycopg2.connect()  # noqa : TMO202
+psycopg2.connect()  # noqa because
+psycopg2.connect()  #noqa
+psycopg2.connect(  # noqa: TMO202
+    host="h",
+)
+psycopg2.connect(
+    host="h",
+)  # noqa: TMO202
+psycopg2.connect(host='''
+h''')  # noqa: TMO202
+x = 1 + \\
+    psycopg2.connect()  # noqa: TMO202
+psycopg2.connect(host="# noqa")
+"""
+
+
+@pytest.mark.parametrize("source", [
+    NOQA,
+    NOQA.replace("\n", "\r\n"),
+    "\ufeff" + NOQA,
+    "# coding: latin-1\n# é\n" + NOQA,
+    "# flake8: noqa\n" + BAD,
+    BAD + "    # flake8: NOQA\n",
+    BAD + "x = 1  # flake8: noqa\n",
+    BAD + "# flake8: noqa: E501\n",
+    "x = '\\d'\n" + BAD,
+    "é = 1; import psycopg2; psycopg2.connect()\n",
+    "def f():\n    import psycopg2\n\n    return [psycopg2.connect()]",
+])
+def test_same_result_as_the_plugin(tmp_path, source):
+    data = source.encode("latin-1" if "latin-1" in source else "utf-8")
+    write(tmp_path, {"a.py": data})
+    flake8 = subprocess.run(
+        [sys.executable, "-m", "flake8", "--isolated", "--select=TMO", "a.py"],
+        cwd=tmp_path, capture_output=True, text=True,
+    )
+    out = tmo(tmp_path, "a.py")
+    assert out.stdout == flake8.stdout
+    assert out.returncode == flake8.returncode
