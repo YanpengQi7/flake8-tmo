@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 
 BAD = "import psycopg2\npsycopg2.connect()\n"
-BAD_LINE = ":2:1: TMO202 psycopg2.connect without connect_timeout can block forever while connecting"
+BAD_LINE = ":2:1: TMO202 psycopg2.connect without connect_timeout can block forever while connecting (for example, add connect_timeout=5)"
 GOOD = "import psycopg2\npsycopg2.connect(connect_timeout=3)\n"
 
 

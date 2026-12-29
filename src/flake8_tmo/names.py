@@ -10,12 +10,21 @@ OTHER = ""  # bound to something that is not an import we can name
 
 
 @dataclass(eq=False)
+class Result:
+    """What a name is bound to by "name = call(...)"."""
+    call: ast.Call
+
+
+Target = str | Result
+
+
+@dataclass(eq=False)
 class Scope:
     kind: str  # "module", "function", "class" or "comprehension"
     parent: Scope | None = None
-    bound: dict[str, list[str]] = field(default_factory=dict)
+    bound: dict[str, list[Target]] = field(default_factory=dict)
     # rebound through "global" or "nonlocal", so we cannot know when
-    outside: dict[str, list[str]] = field(default_factory=dict)
+    outside: dict[str, list[Target]] = field(default_factory=dict)
     # names that a "global" or "nonlocal" statement sends to another scope
     sent_to: dict[str, Scope] = field(default_factory=dict)
 
@@ -28,18 +37,27 @@ class Scope:
                 yield scope
             scope = scope.parent
 
-    def all(self, name: str) -> list[str]:
+    def all(self, name: str) -> list[Target]:
         return self.bound.get(name, []) + self.outside.get(name, [])
 
 
 @dataclass(frozen=True)
 class Call:
     node: ast.Call
-    name: str
+    name: str | Result
     attrs: tuple[str, ...]
     scope: Scope
     owner: Scope | None    # set if this function (or module) had bound the name
-    before: tuple[str, ...]  # what it had bound the name to when the call runs
+    before: tuple[Target, ...]  # what it had bound the name to when the call runs
+
+
+def _dotted(node: ast.expr) -> str:
+    """"x" or "x.y", or nothing for a longer expression."""
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+        return f"{node.value.id}.{node.attr}"
+    return ""
 
 
 class Names(ast.NodeVisitor):
@@ -63,13 +81,31 @@ class Names(ast.NodeVisitor):
             for node in body:
                 self.visit(node)
 
-    def resolved(self) -> Iterator[tuple[ast.Call, str]]:
+    def resolved(self) -> Iterator[tuple[ast.Call, str, list[ast.Call]]]:
+        """Every call with its name.
+
+        For a method of an object that another call made, such as
+        "ftp = FTP(); ftp.connect()", also that other call, or all of them if
+        different branches make the same kind of object.
+        """
+        made_by = {call.node: call for call in self.calls}
         for call in self.calls:
             targets = self._targets(call)
-            if len(targets) == 1 and OTHER not in targets:
-                yield call.node, ".".join([*targets, *call.attrs])
+            makers = [t.call for t in targets if isinstance(t, Result)]
+            if makers and len(makers) == len(targets):
+                targets = {self._name(made_by[m]) if m in made_by else OTHER for m in makers}
+            if len(targets) == 1 and isinstance(name := targets.pop(), str) and name:
+                yield call.node, ".".join([name, *call.attrs]), sorted(makers, key=lambda m: (m.lineno, m.col_offset))
 
-    def _targets(self, call: Call) -> set[str]:
+    def _name(self, call: Call) -> str:
+        """The name of a call that does not itself depend on another call."""
+        targets = self._targets(call)
+        name = targets.pop() if len(targets) == 1 else OTHER
+        return ".".join([name, *call.attrs]) if name and isinstance(name, str) else OTHER
+
+    def _targets(self, call: Call) -> set[Target]:
+        if isinstance(call.name, Result):
+            return {call.name}
         if call.owner:
             return {*call.before, *call.owner.outside.get(call.name, [])}
         for scope in call.scope.visible():
@@ -80,10 +116,15 @@ class Names(ast.NodeVisitor):
                 return set(found)
         return set()
 
-    def bind(self, name: str, target: str) -> None:
+    def _here(self) -> Scope:
+        """The scope that an assignment binds a name in."""
         scope = self.scope
-        while scope.kind == "comprehension" and scope.parent:  # only := gets here
+        while scope.kind == "comprehension" and scope.parent:
             scope = scope.parent
+        return scope
+
+    def bind(self, name: str, target: Target) -> None:
+        scope = self._here()
         if name in scope.sent_to:
             scope.sent_to[name].outside.setdefault(name, []).append(target)
         else:
@@ -98,7 +139,15 @@ class Names(ast.NodeVisitor):
         while isinstance(func, ast.Attribute):
             attrs.insert(0, func.attr)
             func = func.value
+        if isinstance(func, ast.Call) and attrs:  # FTP().connect()
+            self.calls.append(Call(node, Result(func), tuple(attrs), self.scope, None, ()))
         if not isinstance(func, ast.Name):
+            return
+        # "self.ftp" is a name of its own, but only inside the function that assigns it
+        here = self._here()
+        if len(attrs) > 1 and (dotted := f"{func.id}.{attrs[0]}") in here.bound:
+            before = tuple(here.bound[dotted])
+            self.calls.append(Call(node, dotted, tuple(attrs[1:]), self.scope, here, before))
             return
         owner = None
         for scope in self.scope.visible():
@@ -143,8 +192,29 @@ class Names(ast.NodeVisitor):
     def _assign(self, target: ast.expr, value: ast.expr) -> None:
         # "except ImportError: redis = None" cannot be what a later call uses
         is_none = isinstance(value, ast.Constant) and value.value is None
-        if not (is_none and isinstance(target, ast.Name)):
+        name = _dotted(target)
+        if name and is_none:
+            return
+        if name and isinstance(value, ast.Call):
+            self.bind(name, Result(value))
+        else:
             self.visit(target)
+
+    def visit_withitem(self, node: ast.withitem) -> None:
+        self.visit(node.context_expr)
+        if node.optional_vars:
+            self._assign(node.optional_vars, node.context_expr)
+
+    def visit_Attribute(self, node: ast.Attribute) -> None:
+        self.visit(node.value)
+        if isinstance(node.ctx, ast.Load):
+            return
+        if name := _dotted(node):
+            self.bind(name, OTHER)
+        # after "ftp.timeout = 5" we no longer know what ftp.connect() does
+        owner = _dotted(node.value)
+        if owner and any(isinstance(target, Result) for target in self._here().all(owner)):
+            self.bind(owner, OTHER)
 
     def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
         self.visit(node.value)

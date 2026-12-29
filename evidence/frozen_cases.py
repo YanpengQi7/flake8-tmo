@@ -35,6 +35,65 @@ def mongo_sock3(): yield from _m(socketTimeoutMS=3000)
 def mongo_sock0(): yield from _m(socketTimeoutMS=0)
 def mongo_t0(): yield from _m(timeoutMS=0)
 def mongo_t3(): yield from _m(timeoutMS=3000)
+MY=dict(host="127.0.0.1",port=7306,user="root")
+def _q(connect,**k):
+    db=connect(**MY,**k); c=db.cursor(); c.execute("select 1"); c.fetchall(); wait(); yield; c.execute("select 1"); c.fetchall()
+def _aq(connect,**k):
+    loop=asyncio.new_event_loop(); c=loop.run_until_complete(connect(**MY,**k)); wait(); yield
+    async def f():
+        async with c.cursor() as cur: await cur.execute("select 1")
+    loop.run_until_complete(f())
+def mysqldb_default():
+    import MySQLdb; yield from _q(MySQLdb.connect)
+def mysqldb_ct3():
+    import MySQLdb; yield from _q(MySQLdb.connect,connect_timeout=3)
+def mysqldb_rt3():
+    import MySQLdb; yield from _q(MySQLdb.connect,read_timeout=3)
+def pymysql_default():
+    import pymysql; yield from _q(pymysql.connect)
+def pymysql_rt3():
+    import pymysql; yield from _q(pymysql.connect,read_timeout=3)
+def mysqlconn_default():
+    import mysql.connector as m; yield from _q(m.connect,use_pure=True)
+def mysqlconn_t3():
+    import mysql.connector as m; yield from _q(m.connect,use_pure=True,connection_timeout=3)
+def mysqlconn_rt3():
+    import mysql.connector as m; yield from _q(m.connect,use_pure=True,read_timeout=3)
+def aiomysql_default():
+    import aiomysql; yield from _aq(aiomysql.connect)
+def aiomysql_ct3():
+    import aiomysql; yield from _aq(aiomysql.connect,connect_timeout=3)
+def asyncmy_default():
+    import asyncmy; yield from _aq(asyncmy.connect)
+def asyncmy_rt3():
+    import asyncmy; yield from _aq(asyncmy.connect,read_timeout=3)
+def _sa(url,**k):
+    import sqlalchemy as s; c=s.create_engine(url,**k).connect(); c.execute(s.text("select 1")); wait(); yield; c.execute(s.text("select 1"))
+def _asa(url,**k):
+    import sqlalchemy as s; from sqlalchemy.ext.asyncio import create_async_engine
+    loop=asyncio.new_event_loop(); q=s.text("select 1")
+    async def f(): c=await create_async_engine(url,**k).connect(); await c.execute(q); return c
+    c=loop.run_until_complete(f()); wait(); yield; loop.run_until_complete(c.execute(q))
+PGU="postgres@127.0.0.1:7432/postgres"; MYU="root@127.0.0.1:7306/mysql"
+def sa_psycopg2_ct3(): yield from _sa(f"postgresql+psycopg2://{PGU}",connect_args={"connect_timeout":3})
+def sa_asyncpg_default(): yield from _asa(f"postgresql+asyncpg://{PGU}")
+def sa_asyncpg_cmd3(): yield from _asa(f"postgresql+asyncpg://{PGU}",connect_args={"command_timeout":3})
+def sa_asyncpg_cmd3_url(): yield from _asa(f"postgresql+asyncpg://{PGU}?command_timeout=3")
+def sa_mysqldb_default(): yield from _sa(f"mysql+mysqldb://{MYU}")
+def sa_mysqldb_ct3(): yield from _sa(f"mysql+mysqldb://{MYU}",connect_args={"connect_timeout":3})
+def sa_mysqldb_rt3(): yield from _sa(f"mysql+mysqldb://{MYU}",connect_args={"read_timeout":3})
+def sa_mysqldb_rt3_url(): yield from _sa(f"mysql+mysqldb://{MYU}?read_timeout=3")
+def sa_pymysql_default(): yield from _sa(f"mysql+pymysql://{MYU}")
+def sa_pymysql_rt3(): yield from _sa(f"mysql+pymysql://{MYU}",connect_args={"read_timeout":3})
+def sa_mysqlconn_default(): yield from _sa(f"mysql+mysqlconnector://{MYU}")
+def sa_mysqlconn_t3(): yield from _sa(f"mysql+mysqlconnector://{MYU}",connect_args={"connection_timeout":3})
+def sa_mysqlconn_rt3(): yield from _sa(f"mysql+mysqlconnector://{MYU}",connect_args={"read_timeout":3})
+def sa_asyncmy_default(): yield from _asa(f"mysql+asyncmy://{MYU}")
+def sa_asyncmy_rt3(): yield from _asa(f"mysql+asyncmy://{MYU}",connect_args={"read_timeout":3})
+def pg8000_default():
+    import pg8000.dbapi as p; c=p.connect(database="postgres",**PG).cursor(); wait(); yield; c.execute("select 1")
+def pg8000_t3():
+    import pg8000.dbapi as p; c=p.connect(database="postgres",timeout=3,**PG).cursor(); wait(); yield; c.execute("select 1")
 g=globals()[n](); next(g); t=time.time()
 try: next(g); r="returned"
 except StopIteration: r="returned"

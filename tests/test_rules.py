@@ -66,6 +66,61 @@ BAD = [
  ("def f():\n    import redis\n    return redis.Redis()\ndef g():\n    import redis.asyncio as redis", "TMO101"),
  ("import redis\n@deco(redis.Redis())\ndef f(redis): pass", "TMO101"),
  ("import redis\ndef f(redis=redis.Redis()): pass", "TMO101"),
+ # 0.3.0: more clients
+ ("from valkey.cluster import ValkeyCluster\nValkeyCluster(host='h')", "TMO102"),
+ ("import valkey\nvalkey.ValkeyCluster(url='valkey://h')", "TMO102"),
+ ("import valkey\nvalkey.Sentinel([('h', 1)])", "TMO102"),
+ ("from valkey.sentinel import Sentinel\nSentinel(s, socket_timeout=1, sentinel_kwargs={'password': 'x'})", "TMO102"),
+ ("import MySQLdb\nMySQLdb.connect(host='h')", "TMO203"),
+ ("import MySQLdb\nMySQLdb.connect(host='h', connect_timeout=5)", "TMO203"),
+ ("from MySQLdb.connections import Connection\nConnection(host='h')", "TMO203"),
+ ("import asyncmy\nasync def f(): await asyncmy.connect(host='h', connect_timeout=5)", "TMO203"),
+ ("import asyncmy\nasync def f(): await asyncmy.create_pool(host='h')", "TMO203"),
+ ("from urllib.request import urlopen\nurlopen('http://h')", "TMO501"),
+ ("import urllib.request\nurllib.request.urlopen(req, data)", "TMO501"),
+ ("import urllib.request\nurllib.request.urlopen(url, timeout=None)", "TMO901"),
+ # SQLAlchemy: the driver in the URL decides
+ ("from sqlalchemy import create_engine\ncreate_engine('postgresql+psycopg2://h/d')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('mysql+pymysql://h/d', pool_pre_ping=True)", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('mysql+pymysql://h/d?connect_timeout=5')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine(url='mysql://h/d')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('mariadb+mysqldb://h/d', connect_args={'connect_timeout': 5})", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('mysql+mysqlconnector://h/d')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('postgresql+pg8000://h/d')", "TMO205"),
+ ("from sqlalchemy.engine import create_engine\ncreate_engine('postgresql+psycopg2://h/d', connect_args={'sslmode': 'require'})", "TMO205"),
+ ("from sqlalchemy.ext.asyncio import create_async_engine\ncreate_async_engine('postgresql+asyncpg://h/d')", "TMO205"),
+ ("from sqlalchemy.ext.asyncio import create_async_engine\ncreate_async_engine('mysql+asyncmy://h/d')", "TMO205"),
+ ("from sqlmodel import create_engine\ncreate_engine('postgresql+psycopg2://h/d')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d', connect_args={'connect_timeout': 0})", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d?connect_timeout=0')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('mysql+pymysql://h/d', connect_args={'read_timeout': None})", "TMO901"),
+ ("import sqlalchemy as sa\nsa.create_engine(settings.DATABASE_URL)", "TMO902"),
+ ("import sqlalchemy as sa\nsa.create_engine(URL, connect_args={'sslmode': 'require'})", "TMO902"),
+ ("import sqlalchemy as sa\nsa.create_engine(f'{scheme}://h/d')", "TMO902"),
+ # f-strings, where the text around the values is enough to tell
+ ("import sqlalchemy as sa\nsa.create_engine(f'postgresql+psycopg2://{u}:{p}@{h}:{port}/{db}')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine(f'postgresql+psycopg2://{u}:{p}@{h}/{db}?sslmode={mode}')", "TMO205"),
+ ("import redis\nredis.from_url(f'redis://{host}:{port}/0')", "TMO101"),
+ ("import redis\nredis.from_url(f'redis://{host}:{port}')", "TMO101"),
+ ("import redis\nredis.from_url(f'redis://{host}')", "TMO902"),
+ ("import redis\nredis.from_url(f'redis://{host}/{db}{options}')", "TMO902"),
+ ("import redis\nredis.from_url(f'redis://{host}/0?{options}')", "TMO902"),
+ ("import redis\nredis.from_url(f'redis://{host}/0?a=1&{key}=2')", "TMO902"),
+ ("import redis\nredis.from_url(f'{url}/0')", "TMO902"),
+ # made without a host, connected later
+ ("import ftplib\nftplib.FTP().connect('h')", "TMO501"),
+ ("from ftplib import FTP\nftp = FTP()\nftp.connect('h', 21)", "TMO501"),
+ ("from ftplib import FTP_TLS\nwith FTP_TLS() as ftp:\n    ftp.connect('h')", "TMO501"),
+ ("import smtplib\ns = smtplib.SMTP()\ns.connect('h')", "TMO501"),
+ ("import ftplib\nclass A:\n    def f(self):\n        self.c = ftplib.FTP()\n        self.c.connect('h')", "TMO501"),
+ ("import ftplib\nclass A:\n    def f(self):\n        if self.c is None:\n            self.c = ftplib.FTP()\n            if x:\n                self.c.connect(h, p)", "TMO501"),
+ ("import ftplib\nclass A:\n    def f(self):\n        self.c = None\n        self.c = ftplib.FTP()\n        self.c.connect('h')", "TMO501"),
+ # airflow's FTPHook: made in one of two ways, both without a timeout
+ ("import ftplib\nclass A:\n    def f(self):\n        if x:\n            self.c = ftplib.FTP(encoding=x)\n        else:\n            self.c = ftplib.FTP()\n        self.c.connect(h, p)", "TMO501"),
+ ("import ftplib\nftp: ftplib.FTP = ftplib.FTP(encoding='utf-8')\ndef f(): ftp.connect('h')", "TMO501"),
+ ("import smtplib\ns = smtplib.SMTP(host='h')\ns.connect('h')", "TMO501"),  # once, not twice
+ ("import ftplib\nftplib.FTP().connect('h', timeout=None)", "TMO901"),
+ ("import ftplib\nftplib.FTP(timeout=None).connect('h')", "TMO901"),
 ]
 GOOD = [
  "import redis\nredis.Redis(socket_timeout=2)",
@@ -125,6 +180,60 @@ GOOD = [
  "import redis\nclass A:\n    redis = 1\n    x = redis.Redis()",
  "if x:\n    from redis import Redis\nelse:\n    from fakes import Redis\nRedis()",
  "if x:\n    from redis import Redis\nelse:\n    from .fakes import Redis\nRedis()",
+ # these have a default timeout, or no setting that would help
+ "import psycopg\npsycopg.connect(host='h')",
+ "import aiomysql\naiomysql.connect(host='h')",
+ "import paramiko\nc = paramiko.SSHClient()\nc.connect('h')",
+ "import valkey\nvalkey.from_url('valkey://h')",
+ "import valkey.asyncio as v\nv.ValkeyCluster(host='h')",
+ "from valkey.cluster import ValkeyCluster\nValkeyCluster(host='h', socket_timeout=1)",
+ "import valkey\nvalkey.ValkeyCluster(url='valkey://h?socket_timeout=1')",
+ "import valkey\nvalkey.Sentinel(s, sentinel_kwargs={'socket_timeout': 1})",
+ "import MySQLdb\nMySQLdb.connect(host='h', read_timeout=5)",
+ "import MySQLdb\nMySQLdb.connect(read_default_file='~/.my.cnf')",
+ "import MySQLdb\nMySQLdb.connect(**cfg)",
+ "from urllib.request import urlopen\nurlopen('http://h', timeout=5)",
+ "from urllib.request import urlopen\nurlopen('http://h', None, 5)",
+ "import urllib.request, socket\nsocket.setdefaulttimeout(5)\nurllib.request.urlopen('http://h')",
+ "from urllib.request import urlopen\nurlopen('file:///etc/hosts')",
+ "import sqlalchemy as sa\nsa.create_engine('sqlite://')",
+ "import sqlalchemy as sa\nsa.create_engine(f'sqlite:///{path}')",
+ "import sqlalchemy as sa\nsa.create_engine('mssql+pyodbc://h/d')",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg://h/d')",
+ "import sqlalchemy as sa\nsa.create_engine('mysql+aiomysql://h/d')",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d', connect_args={'connect_timeout': 5})",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d?connect_timeout=5')",
+ "import sqlalchemy as sa\nsa.create_engine(f'postgresql+psycopg2://{u}:{p}@{h}/d?connect_timeout={t}')",
+ "import sqlalchemy as sa\nsa.create_engine('mysql+pymysql://h/d', connect_args={'read_timeout': t})",
+ "import sqlalchemy as sa\nsa.create_engine('mysql+mysqlconnector://h/d', connect_args={'connection_timeout': 5})",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d', connect_args=args)",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d', connect_args={**args})",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://', creator=connect)",
+ "import sqlalchemy as sa\nsa.create_engine('postgresql+psycopg2://h/d', **options)",
+ "import sqlalchemy as sa\nsa.create_engine(URL, connect_args={'connect_timeout': 5})",
+ "import sqlalchemy as sa\nsa.create_engine(URL, connect_args=args)",
+ "import sqlalchemy as sa\nsa.create_engine()",
+ "from sqlalchemy.ext.asyncio import create_async_engine\ncreate_async_engine('postgresql+asyncpg://h/d', connect_args={'command_timeout': 60})",
+ "import redis\nredis.from_url(f'redis://{host}:{port}/0?socket_timeout={t}')",
+ # clients that connect later
+ "import ftplib\nftplib.FTP()",
+ "import ftplib\nftplib.FTP().connect('h', 21, 5)",
+ "import ftplib\nftplib.FTP(timeout=5).connect('h')",
+ "import ftplib\nftp = ftplib.FTP()\nftp.connect('h', **kw)",
+ "import ftplib\nftp = ftplib.FTP()\nftp.timeout = 5\nftp.connect('h')",
+ "import ftplib\nftp = ftplib.FTP(**kw)\nftp.connect('h')",
+ "import smtplib\ns = smtplib.SMTP(timeout=5)\ns.connect('h')",
+ "import smtplib\ns = smtplib.SMTP()\ns = other()\ns.connect('h')",
+ "import smtplib\ns = smtplib.SMTP()\ns.quit()",
+ "import smtplib\nif x:\n    s = smtplib.SMTP()\nelse:\n    s = smtplib.SMTP(timeout=5)\ns.connect('h')",
+ "import smtplib, ftplib\nif x:\n    s = smtplib.SMTP()\nelse:\n    s = ftplib.FTP()\ns.connect('h')",
+ "import smtplib\nif x:\n    s = smtplib.SMTP()\nelse:\n    s = other()\ns.connect('h')",
+ "import ftplib\nclass A:\n    def f(self):\n        self.c = ftplib.FTP()\n        self.c = wrap(self.c)\n        self.c.connect('h')",
+ "import ftplib\nclass A:\n    def f(self):\n        self.c = ftplib.FTP()\n        self.c.timeout = 5\n        self.c.connect('h')",
+ "import ftplib\nclass A:\n    def f(self): self.c = ftplib.FTP()\n    def g(self): self.c.connect('h')",
+ "import socket, ftplib\nsocket.setdefaulttimeout(5)\nftplib.FTP().connect('h')",
+ "def f():\n    global x\n    x = x.connect()\n    x.connect()",
+ "import a\na = a.b()\na = a.c()\na.connect()",
 ]
 @pytest.mark.parametrize("src,code", BAD)
 def test_bad(src, code): assert codes(src) == [code]
@@ -204,6 +313,54 @@ def test_only_an_upper_limit(tmp_path, spec, expected):
     tree = ast.parse("import redis\nredis.Redis()")
     found = check(tree, lambda package: for_file(str(tmp_path / "a.py"), package))
     assert [m.split()[0] for _, _, m in found] == expected
+
+
+# SQLAlchemy 2.1 moved plain "postgresql://" from psycopg2 to psycopg, which gives up after 130 s
+@pytest.mark.parametrize("version,expected", [((2, 0, 40), ["TMO205"]), ((1, 4), ["TMO205"]), ((2, 1), []), (None, [])])
+def test_default_postgresql_driver(version, expected):
+    tree = ast.parse("import sqlalchemy as sa\nsa.create_engine('postgresql://h/d')")
+    assert [m.split()[0] for _, _, m in check(tree, {"sqlalchemy": version}.get)] == expected
+
+
+@pytest.mark.parametrize("version", [(2, 0), None])
+@pytest.mark.parametrize("url", ["'postgresql://h/d', connect_args={'connect_timeout': 5}", "'postgresql://h/d?connect_timeout=5'"])
+def test_default_postgresql_driver_with_a_timeout(version, url):
+    tree = ast.parse(f"import sqlalchemy as sa\nsa.create_engine({url})")
+    assert not list(check(tree, {"sqlalchemy": version}.get))
+
+
+@pytest.mark.parametrize("src,position", [
+    ("import ftplib\nf = ftplib.FTP()\n\nf.connect('h')", (4, 0)),  # where it blocks
+    ("import ftplib\nx = 1; ftplib.FTP().connect('h')", (2, 7)),
+])
+def test_position_of_a_late_connect(src, position):
+    assert [(line, col) for line, col, _ in check(ast.parse(src), {}.get)] == [position]
+
+
+@pytest.mark.parametrize("src,hint", [
+    ("import redis\nredis.Redis()", "add socket_timeout=5"),
+    ("import redis\nredis.Sentinel(s, sentinel_kwargs={})", 'add "socket_timeout": 5 to sentinel_kwargs'),
+    ("import valkey\nvalkey.Valkey()", "add socket_timeout=5"),
+    ("import asyncpg\nasyncpg.connect()", "add command_timeout=60"),
+    ("import psycopg2\npsycopg2.connect()", "add connect_timeout=5"),
+    ("import psycopg2\npsycopg2.connect(connect_timeout=0)", "use connect_timeout=5"),
+    ("import psycopg2\npsycopg2.connect(connect_timeout=None)", "use connect_timeout=5"),
+    ("import psycopg2\npsycopg2.connect(DSN)", "add connect_timeout=5"),
+    ("import pymysql\npymysql.connect()", "add read_timeout=30"),
+    ("import MySQLdb\nMySQLdb.connect()", "add connect_timeout=5, read_timeout=30"),
+    ("import mysql.connector\nmysql.connector.connect()", "add connection_timeout=5"),
+    ("import pymongo\npymongo.MongoClient()", "add timeoutMS=30000"),
+    ("import pymemcache\npymemcache.Client('h')", "add timeout=5"),
+    ("import aiohttp\naiohttp.ClientTimeout(connect=1)", "add total=60"),
+    ("import imaplib\nimaplib.IMAP4('h')", "add timeout=30"),
+    ("import ftplib\nftplib.FTP().connect('h')", "add timeout=30"),
+    ("import smtplib\nsmtplib.SMTP().connect('h')", "use smtplib.SMTP(timeout=30)"),
+    ("import sqlalchemy as s\ns.create_engine('mysql+pymysql://h/d')", 'add connect_args={"read_timeout": 30}'),
+    ("import sqlalchemy as s\ns.create_engine('mysql+pymysql://h/d', connect_args={})", 'add "read_timeout": 30 to connect_args'),
+])
+def test_every_message_says_how_to_fix_it(src, hint):
+    (_, _, message), = check(ast.parse(src), {"redis": (7,)}.get)
+    assert message.endswith(f" (for example, {hint})")
 
 
 def test_malformed_url_does_not_crash():
