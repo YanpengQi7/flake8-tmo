@@ -94,7 +94,7 @@ As a pre-commit hook:
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.2.0
+    rev: v0.3.0
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -103,7 +103,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.2.0
+- uses: YanpengQi7/flake8-tmo@v0.3.0
   with:
     paths: src
 ```
