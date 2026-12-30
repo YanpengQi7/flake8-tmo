@@ -12,6 +12,7 @@ New:
 - The command reads `[tool.flake8-tmo]` from `pyproject.toml`. `--isolated` turns
   this off.
 - `--format=github` and `--format=json`.
+- The summary says how many problems are in tests, and how to skip those.
 
 Changed:
 

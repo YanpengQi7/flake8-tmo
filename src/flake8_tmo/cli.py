@@ -32,6 +32,9 @@ SKIP_DIRS = frozenset(
 )
 ENVIRONMENT_MARKERS = ("pyvenv.cfg", "conda-meta")
 
+# Only for a hint: tests are checked like all other code.
+TESTS = ("tests", "test", "test_*.py", "*_test.py", "conftest.py")
+
 # The same comments that flake8 understands.
 NOQA_LINE = re.compile(r"# noqa(?::[\s]?(?P<codes>[A-Z]+[0-9]+(?:[,\s]+[A-Z]+[0-9]+)*))?", re.IGNORECASE)
 NOQA_FILE = re.compile(r"\s*# flake8[:=]\s*noqa", re.IGNORECASE)
@@ -266,6 +269,10 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _in_tests(path: str) -> bool:
+    return any(fnmatchcase(part, pattern) for part in Path(path).parts for pattern in TESTS)
+
+
 def _plural(count: int, word: str) -> str:
     return f"{count} {word}{'' if count == 1 else 's'}"
 
@@ -326,6 +333,8 @@ def run(argv: list[str] | None = None) -> int:
         print(json.dumps({"findings": found, "errors": failures.found, "files_checked": checked}, indent=2))
     sys.stdout.flush()
     say = [f"{_plural(len(found), 'problem')} in {_plural(checked, 'file')}."]
+    if in_tests := sum(_in_tests(f["path"]) for f in found):
+        say.append(f"{in_tests} of them in tests: add --exclude='{','.join(TESTS)}' to skip those.")
     if unknown:
         say.append(
             f"{_plural(unknown, 'more call')} with a URL that is not a literal: "

@@ -117,6 +117,9 @@ flake8-tmo . --min-versions=redis=7.4       # set the redis-py version yourself
   `site-packages`, `node_modules`, `.git`, `.tox` and similar directories. A path
   you name yourself is always checked.
 - flake8 settings do not apply here. It has its own, see below.
+- Tests are checked too. In the 32 projects above, 215 of the 302 reports of a run
+  without `--exclude` were in tests. To leave them out, use
+  `--exclude='tests,test,test_*.py,*_test.py,conftest.py'`.
 - Findings go to stdout, the summary and errors to stderr.
 
 | Exit code | Meaning |

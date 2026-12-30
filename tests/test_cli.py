@@ -44,6 +44,16 @@ def test_findings(tmp_path):
     assert out.returncode == 1
 
 
+def test_hint_about_tests(tmp_path):
+    write(tmp_path, {"a.py": BAD, "tests/b.py": BAD, "pkg/test_c.py": BAD, "pkg/latest.py": BAD})
+    out = tmo(tmp_path, ".")
+    assert "4 problems in 4 files.\n2 of them in tests: " in out.stderr
+    exclude = out.stderr.split("add ")[1].split(" to skip")[0].replace("'", "")
+    out = tmo(tmp_path, ".", exclude)  # what the hint says must work
+    assert reported(out) == ["a.py", "pkg/latest.py"]
+    assert "tests" not in out.stderr
+
+
 def test_no_findings(tmp_path):
     write(tmp_path, {"ok.py": GOOD, "empty.py": ""})
     out = tmo(tmp_path, ".")
