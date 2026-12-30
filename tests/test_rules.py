@@ -7,6 +7,11 @@ def codes(src, redis=(7, 4)):
     return [m.split()[0] for _, _, m in check(ast.parse(textwrap.dedent(src)), {"redis": redis}.get)]
 
 BAD = [
+ ("import influxdb\ninfluxdb.InfluxDBClient('h', 8086)", "TMO405"),
+ ("from influxdb import DataFrameClient\nDataFrameClient(host='h', retries=5)", "TMO405"),
+ ("from influxdb import InfluxDBClient\nInfluxDBClient.from_dsn('influxdb://h/db')", "TMO405"),
+ ("import ldap3\nldap3.Connection(ldap3.Server('h'), client_strategy=ldap3.SAFE_SYNC)", "TMO502"),
+ ("import urllib3\nshow(urllib3.HTTPSConnectionPool('h'))", "TMO402"),
  ("import urllib3\nurllib3.PoolManager().request('GET', URL)", "TMO402"),
  ("import urllib3\nurllib3.PoolManager(num_pools=5, retries=2)", "TMO402"),
  ("from urllib3.poolmanager import ProxyManager\nProxyManager(URL)", "TMO402"),
@@ -134,6 +139,15 @@ BAD = [
  ("import ftplib\nftplib.FTP(timeout=None).connect('h')", "TMO901"),
 ]
 GOOD = [
+ "import influxdb\ninfluxdb.InfluxDBClient('h', timeout=5)",
+ "import influxdb\ninfluxdb.InfluxDBClient('h', 8086, 'u', 'p', 'db', False, False, 5)",
+ "import influxdb\ninfluxdb.InfluxDBClient.from_dsn(DSN, timeout=5)",
+ "import influxdb\ninfluxdb.InfluxDBClient(**config)",
+ "import influxdb_client\ninfluxdb_client.InfluxDBClient(url='http://h')",  # 2.x, 10 s by default
+ # never connects: a fake server, and a pool that is only shown in an error message
+ "import ldap3\nldap3.Connection(ldap3.Server('h'), client_strategy=ldap3.MOCK_SYNC)",
+ "from ldap3 import MOCK_ASYNC, Connection, Server\nConnection(Server('h'), client_strategy=MOCK_ASYNC)",
+ "from urllib3 import HTTPSConnectionPool\nfrom urllib3.exceptions import ReadTimeoutError\nstr(ReadTimeoutError(HTTPSConnectionPool('h', 443), None, 'x'))",
  "import urllib3\nurllib3.PoolManager(timeout=5)",
  "import urllib3\nurllib3.request('GET', URL)",  # 3 s by default
  "import urllib3\nurllib3.HTTPConnectionPool('h', 80, 5)",

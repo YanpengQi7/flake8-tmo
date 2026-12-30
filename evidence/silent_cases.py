@@ -286,6 +286,47 @@ def influxdb_default():
     import influxdb; influxdb.InfluxDBClient(H,P).ping()
 def influxdb_query():
     import influxdb; influxdb.InfluxDBClient(H,P).query("x")
+def influxdb_t2():
+    import influxdb; influxdb.InfluxDBClient(H,P,timeout=2).query("x")
+def influxdb_t2_retries0():
+    import influxdb; influxdb.InfluxDBClient(H,P,timeout=2,retries=0).query("x")
+def influxdb_dsn():
+    import influxdb; influxdb.InfluxDBClient.from_dsn(f"influxdb://{H}:{P}/x").query("x")
+def influxdb_dsn_t2():
+    import influxdb; influxdb.InfluxDBClient.from_dsn(f"influxdb://{H}:{P}/x",timeout=2).query("x")
+def influxdb_df():
+    import influxdb; influxdb.DataFrameClient(H,P).query("x")
+def influxdb_df_t2():
+    import influxdb; influxdb.DataFrameClient(H,P,timeout=2).query("x")
+def oracledb_tcp_t2():
+    import oracledb; oracledb.connect(user="x",password="x",dsn=f"{H}:{P}/x",tcp_connect_timeout=2)
+def oracledb_retry0():
+    import oracledb; oracledb.connect(user="x",password="x",dsn=f"{H}:{P}/x",tcp_connect_timeout=2,retry_count=0,expire_time=1)
+def oracledb_socket_default_t2():
+    import oracledb,socket; socket.setdefaulttimeout(2); oracledb.connect(user="x",password="x",dsn=f"{H}:{P}/x",tcp_connect_timeout=2)
+def oracledb_pool_t2():
+    import oracledb; oracledb.create_pool(user="x",password="x",dsn=f"{H}:{P}/x",min=1,max=1,tcp_connect_timeout=2,getmode=oracledb.POOL_GETMODE_TIMEDWAIT,wait_timeout=2000).acquire()
+def oracledb_async_tcp_t2():
+    import oracledb; asyncio.run(oracledb.connect_async(user="x",password="x",dsn=f"{H}:{P}/x",tcp_connect_timeout=2))
+def oracledb_async_timeout():
+    import oracledb
+    async def f():
+        async with asyncio.timeout(2): await oracledb.connect_async(user="x",password="x",dsn=f"{H}:{P}/x")
+    asyncio.run(f())
+def k8s(**k):
+    import kubernetes as x; c=x.client.Configuration(); c.host=U[:-1]; return x.client.CoreV1Api(x.client.ApiClient(c)).list_namespace(**k)
+def kubernetes_t2():
+    k8s(_request_timeout=2)
+def kubernetes_connect_only():
+    k8s(_request_timeout=(2,None))
+def kubernetes_server_side_t2():
+    k8s(timeout_seconds=2)
+def kubernetes_watch():
+    import kubernetes as x; c=x.client.Configuration(); c.host=U[:-1]
+    for _ in x.watch.Watch().stream(x.client.CoreV1Api(x.client.ApiClient(c)).list_namespace,timeout_seconds=2): pass
+def kubernetes_pool_t2():
+    import kubernetes as x; c=x.client.Configuration(); c.host=U[:-1]; a=x.client.ApiClient(c)
+    a.rest_client.pool_manager.connection_pool_kw["timeout"]=2; x.client.CoreV1Api(a).list_namespace()
 def clickhouse_driver():
     import clickhouse_driver; clickhouse_driver.Client(H,port=P).execute("SELECT 1")
 def neo4j_default():

@@ -205,14 +205,35 @@ def _covered(tree: ast.AST, calls: list[tuple[ast.Call, str, list[ast.Call]]]) -
     return out
 
 
+def _never_connects(calls: list[tuple[ast.Call, str, list[ast.Call]]]) -> set[ast.expr]:
+    """Clients that are only made to be shown or faked."""
+    out: set[ast.expr] = set()
+    for call, name, _ in calls:
+        if name.startswith("urllib3.exceptions."):
+            out.update(call.args)  # an urllib3 exception takes the pool, and only prints it
+        elif name.startswith("ldap3.") and any(
+            kw.arg == "client_strategy" and _last_part(kw.value) in ("MOCK_SYNC", "MOCK_ASYNC") for kw in call.keywords
+        ):
+            out.add(call)
+    return out
+
+
+def _last_part(expr: ast.expr) -> object:
+    """"MOCK_SYNC" for MOCK_SYNC, ldap3.MOCK_SYNC and the string itself."""
+    if isinstance(expr, ast.Attribute):
+        return expr.attr
+    return expr.id if isinstance(expr, ast.Name) else _literal(expr)
+
+
 def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Iterator[Finding]:
     """*lowest* maps a package name to the lowest version the project allows."""
     calls = list(Names(tree).resolved())
     covered = _covered(tree, calls)
+    never_connects = _never_connects(calls)
     for call, name, makers in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
         made = name.removesuffix(".connect") if makers else ""
         rule = _driver(call) if name in ENGINES else BY_TARGET.get(made or name)
-        if rule is None or rule.code in covered or name in covered:
+        if rule is None or rule.code in covered or name in covered or call in never_connects:
             continue
         if made:
             texts = [_check_connect(call, name, rule, maker) for maker in makers] if made in rule.lazy else []

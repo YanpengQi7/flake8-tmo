@@ -40,6 +40,9 @@ REDIS_CLUSTER = _names("redis redis.cluster redis.asyncio redis.asyncio.cluster"
 URLLIB3_POOLS = _names(
     "urllib3 urllib3.poolmanager", "PoolManager ProxyManager proxy_from_url"
 ) | _names("urllib3 urllib3.connectionpool", "HTTPConnectionPool HTTPSConnectionPool connection_from_url")
+INFLUXDB = _names("influxdb influxdb.client", "InfluxDBClient") | _names(
+    "influxdb influxdb.dataframe_client", "DataFrameClient"
+)
 
 RULES: tuple[Rule, ...] = (
     Rule(
@@ -215,6 +218,13 @@ RULES: tuple[Rule, ...] = (
         positional=(("websocket.create_connection", 1),),
     ),
     Rule(
+        "TMO405", "{call} without timeout: requests can block forever",
+        "timeout=30",
+        INFLUXDB | frozenset(f"{n}.from_dsn" for n in INFLUXDB),
+        frozenset({"timeout"}),
+        positional=tuple((n, 7) for n in sorted(INFLUXDB)),
+    ),
+    Rule(
         "TMO502", "{call} without receive_timeout can block forever",
         "receive_timeout=30",
         _names("ldap3 ldap3.core.connection", "Connection"),
@@ -297,3 +307,25 @@ BY_TARGET: dict[str, Rule] = {t: r for r in RULES for t in r.targets}
 
 OPTIONAL_CODES = ("TMO901", "TMO902")  # only reported when asked for
 CODES = (*sorted({r.code for r in (*RULES, *DRIVERS.values())}), *OPTIONAL_CODES)
+
+# What a code is about, for people who see it without the message
+TITLES = {
+    "TMO101": "redis-py client without a timeout",
+    "TMO102": "valkey client without a timeout",
+    "TMO201": "asyncpg connection without a timeout for queries",
+    "TMO202": "psycopg2 connection without a timeout for connecting",
+    "TMO203": "MySQL connection without a read timeout",
+    "TMO204": "mysql-connector connection without a timeout for connecting",
+    "TMO205": "SQLAlchemy engine without a timeout for its driver",
+    "TMO301": "MongoDB client without a timeout",
+    "TMO302": "memcached client without a timeout",
+    "TMO401": "aiohttp timeout without a total or read limit",
+    "TMO402": "urllib3 pool or timeout without a read limit",
+    "TMO403": "httplib2 client without a timeout",
+    "TMO404": "WebSocket connection without a timeout",
+    "TMO405": "InfluxDB client without a timeout",
+    "TMO501": "Standard library network call without a timeout",
+    "TMO502": "LDAP connection without a timeout",
+    "TMO901": "Timeout explicitly set to None",
+    "TMO902": "URL that cannot be checked for a timeout",
+}

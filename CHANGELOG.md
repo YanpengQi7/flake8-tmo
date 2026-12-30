@@ -3,6 +3,24 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
+## 0.5.0 (not released yet)
+
+New:
+
+- A rule for influxdb, the client for InfluxDB 1.x (`TMO405`).
+- `--format=sarif` for GitHub code scanning.
+
+Fixed:
+
+- `ldap3.Connection` with the fake strategies `MOCK_SYNC` and `MOCK_ASYNC` is no longer
+  reported.
+- A urllib3 pool that is only an argument of an urllib3 exception is no longer reported.
+
+Docs:
+
+- `evidence/scan_verdicts.md` says for each of the 92 reports of the scan whether it was
+  right.
+
 ## 0.4.0 (December 30, 2026)
 
 New:

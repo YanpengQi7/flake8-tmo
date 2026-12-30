@@ -17,12 +17,14 @@ from fnmatch import fnmatchcase
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
-from .rules import CODES, OPTIONAL_CODES
+from .rules import CODES, OPTIONAL_CODES, TITLES
 from .versions import for_file, parse_minimums
 from .visitor import Finding, check
 
 CLEAN, FOUND, FAILED = 0, 1, 2
+HOME = "https://github.com/YanpengQi7/flake8-tmo"
 
 # Other people's code, caches and version control. Virtual environments are
 # recognised by the files inside them, because they can have any name.
@@ -81,6 +83,49 @@ def _annotation(text: str, title: str, **where: object) -> str:
     fields = {**where, "title": title}
     given = ",".join(f"{key}={escape(value, ':,')}" for key, value in fields.items() if value)
     return f"::error {given}::{escape(text)}"
+
+
+def _sarif(found: list[dict[str, Any]], errors: list[dict[str, Any]]) -> dict[str, Any]:
+    """The format that GitHub code scanning reads."""
+    def location(item: dict[str, Any]) -> dict[str, Any]:
+        path = Path(item["path"])
+        if path.is_absolute() and path.is_relative_to(Path.cwd()):
+            path = path.relative_to(Path.cwd())
+        place: dict[str, Any] = {"artifactLocation": {"uri": quote(path.as_posix())}}
+        if item["line"]:
+            place["region"] = {"startLine": item["line"], "startColumn": item.get("column", 1)}
+        return {"physicalLocation": place}
+
+    rules = [
+        {
+            "id": code,
+            "shortDescription": {"text": TITLES[code]},
+            "help": {"text": f"A server that hangs without closing the connection makes this wait forever. See {HOME}#rules"},
+            "helpUri": f"{HOME}#rules",
+            "defaultConfiguration": {"level": "warning"},
+            "properties": {"tags": ["reliability"]},
+        }
+        for code in sorted({f["code"] for f in found})
+    ]
+    return {
+        "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+        "version": "2.1.0",
+        "runs": [{
+            "tool": {"driver": {
+                "name": "flake8-tmo", "version": version("flake8-tmo"), "informationUri": HOME, "rules": rules,
+            }},
+            "invocations": [{
+                "executionSuccessful": not errors,
+                "toolExecutionNotifications": [
+                    {"level": "error", "message": {"text": e["message"]}, "locations": [location(e)]} for e in errors
+                ],
+            }],
+            "results": [
+                {"ruleId": f["code"], "level": "warning", "message": {"text": f["message"]}, "locations": [location(f)]}
+                for f in found
+            ],
+        }],
+    }
 
 
 def _is_environment(directory: str) -> bool:
@@ -258,8 +303,8 @@ def _parser() -> argparse.ArgumentParser:
         help="lowest library versions you support, e.g. redis=7.4 (default: read from your project files)",
     )
     parser.add_argument(
-        "--format", choices=("text", "github", "json"), default="text",
-        help="text (default), github (annotations in GitHub Actions) or json",
+        "--format", choices=("text", "github", "json", "sarif"), default="text",
+        help="text (default), github (annotations in GitHub Actions), json, or sarif (GitHub code scanning)",
     )
     parser.add_argument(
         "--isolated", action="store_true",
@@ -331,6 +376,8 @@ def run(argv: list[str] | None = None) -> int:
 
     if options.format == "json":
         print(json.dumps({"findings": found, "errors": failures.found, "files_checked": checked}, indent=2))
+    elif options.format == "sarif":
+        print(json.dumps(_sarif(found, failures.found), indent=2))
     sys.stdout.flush()
     say = [f"{_plural(len(found), 'problem')} in {_plural(checked, 'file')}."]
     if in_tests := sum(_in_tests(f["path"]) for f in found):

@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pytest
 
+from flake8_tmo.rules import CODES, TITLES
+
 BAD = "import psycopg2\npsycopg2.connect()\n"
 BAD_LINE = ":2:1: TMO202 psycopg2.connect without connect_timeout can block forever while connecting (for example, add connect_timeout=5)"
 GOOD = "import psycopg2\npsycopg2.connect(connect_timeout=3)\n"
@@ -250,6 +252,26 @@ def test_json_without_findings(tmp_path):
     out = tmo(tmp_path, ".", "--format=json")
     assert out.returncode == 0
     assert json.loads(out.stdout) == {"findings": [], "errors": [], "files_checked": 1}
+
+
+def test_sarif(tmp_path):
+    write(tmp_path, {"my app/a.py": BAD, "broken.py": "def broken(:\n"})
+    for path in (".", tmp_path):  # code scanning needs paths that start at the repository
+        out = tmo(tmp_path, path, "--format=sarif")
+        assert out.returncode == 2
+        (run,) = json.loads(out.stdout)["runs"]
+        (result,) = run["results"]
+        assert result["ruleId"] == "TMO202"
+        assert result["locations"] == [{"physicalLocation": {
+            "artifactLocation": {"uri": "my%20app/a.py"}, "region": {"startLine": 2, "startColumn": 1},
+        }}]
+        assert [rule["id"] for rule in run["tool"]["driver"]["rules"]] == ["TMO202"]
+        (error,) = run["invocations"][0]["toolExecutionNotifications"]
+        assert error["message"]["text"].startswith("cannot parse")
+
+
+def test_every_code_has_a_title():
+    assert set(TITLES) == set(CODES)
 
 
 @pytest.mark.skipif(os.name == "nt", reason="the name is not allowed there")

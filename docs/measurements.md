@@ -107,11 +107,34 @@ There is no rule for these:
 - **pymssql 2.6.0:** blocked, also with `timeout=2`. With `login_timeout=2` it gave an
   error after 10 s. The query timeout was not measured, because that needs a real
   SQL Server.
-- **oracledb 26.2.0, influxdb 5.3.2, kubernetes 37.0.3, clickhouse-driver 0.2.11:**
-  still waiting after 65 s with the defaults. No setting was measured yet, and
-  clickhouse-driver has a limit of 300 s in its code.
+- **clickhouse-driver 0.2.11:** still waiting after 65 s with the defaults. It has a
+  limit of 300 s in its code. No setting was measured.
 - **neo4j 6.4.1 and docker 7.2.0:** error after 60 s. **pika 1.5.2:** 15 s.
   **kafka-python-ng 2.2.3:** 2 s.
+
+## Measured for 0.5.0
+
+Python 3.13 on macOS (arm64), December 30, 2026, with `run_silent.py` and a silent
+server (65 s limit).
+
+| Client | Without a timeout | With one |
+|---|---|---|
+| influxdb 5.3.2, `InfluxDBClient`, `DataFrameClient`, `from_dsn` | blocked | `timeout=2`: error after 10 s |
+| the same with `timeout=2, retries=0` | | blocked, because 0 means that it retries forever |
+| kubernetes 37.0.3, `list_namespace` | blocked | `_request_timeout=2`: error after 9 s |
+| the same with `timeout_seconds=2`, which only the server uses | | blocked |
+| oracledb 26.2.0, `connect` | blocked | `tcp_connect_timeout=2`: blocked |
+
+There is a rule for influxdb, but not for the other two:
+
+- **oracledb:** no setting that I tried ends a connect to a silent server: not
+  `tcp_connect_timeout`, `retry_count`, `expire_time` or `socket.setdefaulttimeout`,
+  and not `wait_timeout` for a pool. `asyncio.timeout()` around `connect_async` does
+  work. `call_timeout` is set after connecting and was not measured.
+- **kubernetes:** the setting belongs to each call and not to the client. In the 32
+  scanned projects the tool can tell for only 40 of 186 such calls that they belong to
+  this library, and 39 of those 40 have no `_request_timeout`. A rule would miss most
+  calls and still add 39 reports.
 
 ## Things to know
 
