@@ -133,8 +133,7 @@ exit code is 2.
 
 ### Settings and output formats
 
-These need version 0.4.0, which is not on PyPI yet. Until then, use
-`uvx --from git+https://github.com/YanpengQi7/flake8-tmo flake8-tmo .`
+These need version 0.4.0 or later.
 
 Settings can be in `pyproject.toml`. The command uses the nearest one that has this
 table, in the current directory or above it, up to the root of the repository:
@@ -167,7 +166,7 @@ As a pre-commit hook:
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.3.1
+    rev: v0.4.0
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -176,7 +175,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.3.1
+- uses: YanpengQi7/flake8-tmo@v0.4.0
   with:
     paths: src
 ```
