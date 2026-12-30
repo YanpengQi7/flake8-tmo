@@ -244,6 +244,56 @@ def smtpssl_connect():
     import smtplib; smtplib.SMTP_SSL().connect(H,P)
 def lmtp_connect():
     import smtplib; smtplib.LMTP().connect(H,P)
+def urllib3_hostpool():
+    import urllib3; urllib3.HTTPConnectionPool(H,P).request("GET","/")
+def urllib3_pm_t2():
+    import urllib3; urllib3.PoolManager(timeout=2,retries=False).request("GET",U)
+def urllib3_request_t2():
+    import urllib3; urllib3.request("GET",U,timeout=2,retries=False)
+def urllib3_T_total():
+    import urllib3; urllib3.request("GET",U,timeout=urllib3.Timeout(total=2),retries=False)
+def websocket_client():
+    import websocket; websocket.create_connection(f"ws://{H}:{P}/")
+def websocket_client_t2():
+    import websocket; websocket.create_connection(f"ws://{H}:{P}/",timeout=2)
+def websocket_client_t0():
+    import websocket; websocket.create_connection(f"ws://{H}:{P}/",timeout=0)
+def httplib2_default():
+    import httplib2; httplib2.Http().request(U)
+def httplib2_t2():
+    import httplib2; httplib2.Http(timeout=2).request(U)
+def ldap(server={},conn={}):
+    import ldap3; ldap3.Connection(ldap3.Server(H,P,get_info=ldap3.NONE,**server),**conn).bind()
+def ldap3_default():
+    ldap()
+def ldap3_connect_t2():
+    ldap(server={"connect_timeout":2})
+def ldap3_receive_t2():
+    ldap(conn={"receive_timeout":2})
+def pymssql_default():
+    import pymssql; pymssql.connect(H,"x","x","x",port=P)
+def pymssql_t2():
+    import pymssql; pymssql.connect(H,"x","x","x",port=P,timeout=2)
+def pymssql_login_t2():
+    import pymssql; pymssql.connect(H,"x","x","x",port=P,login_timeout=2)
+def pika_default():
+    import pika; pika.BlockingConnection(pika.ConnectionParameters(H,P))
+def kafka_default():
+    import kafka; kafka.KafkaProducer(bootstrap_servers=f"{H}:{P}").partitions_for("t")
+def oracledb_default():
+    import oracledb; oracledb.connect(user="x",password="x",dsn=f"{H}:{P}/x")
+def influxdb_default():
+    import influxdb; influxdb.InfluxDBClient(H,P).ping()
+def influxdb_query():
+    import influxdb; influxdb.InfluxDBClient(H,P).query("x")
+def clickhouse_driver():
+    import clickhouse_driver; clickhouse_driver.Client(H,port=P).execute("SELECT 1")
+def neo4j_default():
+    import neo4j; neo4j.GraphDatabase.driver(f"bolt://{H}:{P}",auth=("x","x")).verify_connectivity()
+def kubernetes_default():
+    import kubernetes as k; c=k.client.Configuration(); c.host=U[:-1]; k.client.CoreV1Api(k.client.ApiClient(c)).list_namespace()
+def docker_default():
+    import docker; docker.DockerClient(base_url=f"tcp://{H}:{P}",version="1.41").ping()
 n=sys.argv[1]; t=time.time()
 try: globals()[n](); r="returned"
 except BaseException as e: r=type(e).__name__

@@ -36,6 +36,10 @@ REDIS_POOL = _names(
     "ConnectionPool BlockingConnectionPool",
 )
 REDIS_CLUSTER = _names("redis redis.cluster redis.asyncio redis.asyncio.cluster", "RedisCluster")
+# urllib3.request() has a default of 3 s, these have none
+URLLIB3_POOLS = _names(
+    "urllib3 urllib3.poolmanager", "PoolManager ProxyManager proxy_from_url"
+) | _names("urllib3 urllib3.connectionpool", "HTTPConnectionPool HTTPSConnectionPool connection_from_url")
 
 RULES: tuple[Rule, ...] = (
     Rule(
@@ -179,6 +183,43 @@ RULES: tuple[Rule, ...] = (
             (n, i) for n in ("aiohttp.ClientTimeout", "aiohttp.client.ClientTimeout") for i in (0, 2)
         ),
         zero_is_forever=True,
+    ),
+    Rule(
+        "TMO402", "{call} without timeout: requests can block forever",
+        "timeout=30",
+        URLLIB3_POOLS,
+        frozenset({"timeout"}),
+        positional=tuple((n, 2) for n in sorted(URLLIB3_POOLS) if n.endswith("ConnectionPool")),
+    ),
+    Rule(
+        "TMO402", "{call} without total or read has no limit on waiting for the answer",
+        "total=30",
+        _names("urllib3 urllib3.util urllib3.util.timeout", "Timeout"),
+        frozenset({"total", "read"}),
+        positional=tuple(
+            (f"{m}.Timeout", i) for m in ("urllib3", "urllib3.util", "urllib3.util.timeout") for i in (0, 2)
+        ),
+    ),
+    Rule(
+        "TMO403", "{call} without timeout: requests can block forever",
+        "timeout=30",
+        frozenset({"httplib2.Http"}),
+        frozenset({"timeout"}),
+        positional=(("httplib2.Http", 1),),
+    ),
+    Rule(
+        "TMO404", "{call} without timeout can block forever",
+        "timeout=10",
+        frozenset({"websocket.create_connection"}),  # the websocket-client package
+        frozenset({"timeout"}),
+        positional=(("websocket.create_connection", 1),),
+    ),
+    Rule(
+        "TMO502", "{call} without receive_timeout can block forever",
+        "receive_timeout=30",
+        _names("ldap3 ldap3.core.connection", "Connection"),
+        frozenset({"receive_timeout"}),
+        positional=(("ldap3.Connection", 21), ("ldap3.core.connection.Connection", 21)),
     ),
     Rule(
         "TMO501", "{call} without timeout can block forever",

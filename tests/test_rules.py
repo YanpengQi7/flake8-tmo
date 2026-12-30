@@ -7,6 +7,17 @@ def codes(src, redis=(7, 4)):
     return [m.split()[0] for _, _, m in check(ast.parse(textwrap.dedent(src)), {"redis": redis}.get)]
 
 BAD = [
+ ("import urllib3\nurllib3.PoolManager().request('GET', URL)", "TMO402"),
+ ("import urllib3\nurllib3.PoolManager(num_pools=5, retries=2)", "TMO402"),
+ ("from urllib3.poolmanager import ProxyManager\nProxyManager(URL)", "TMO402"),
+ ("from urllib3 import HTTPSConnectionPool\nHTTPSConnectionPool('h', 443)", "TMO402"),
+ ("import urllib3\nurllib3.request('GET', URL, timeout=urllib3.Timeout(connect=2))", "TMO402"),
+ ("import httplib2\nhttplib2.Http('.cache')", "TMO403"),
+ ("import websocket\nws = websocket.create_connection('wss://h')", "TMO404"),
+ ("import socket, websocket\nsocket.setdefaulttimeout(5)\nwebsocket.create_connection('wss://h')", "TMO404"),
+ ("import ldap3\nldap3.Connection(ldap3.Server('h'), 'u', 'p', auto_bind=True)", "TMO502"),
+ ("from ldap3 import Server, Connection\ns = Server('h', get_info='ALL')\nConnection(s)", "TMO502"),
+ ("import urllib3\nurllib3.PoolManager(timeout=None)", "TMO901"),
  ("import redis\nredis.Redis(host='h')", "TMO101"),
  ("import redis as r\nr.Redis()", "TMO101"),
  ("from redis import Redis as R\nR('h', 6379)", "TMO101"),
@@ -123,6 +134,27 @@ BAD = [
  ("import ftplib\nftplib.FTP(timeout=None).connect('h')", "TMO901"),
 ]
 GOOD = [
+ "import urllib3\nurllib3.PoolManager(timeout=5)",
+ "import urllib3\nurllib3.request('GET', URL)",  # 3 s by default
+ "import urllib3\nurllib3.HTTPConnectionPool('h', 80, 5)",
+ "import urllib3\nurllib3.PoolManager(**options)",
+ "import urllib3\nurllib3.Timeout(connect=2, read=5)",
+ "import urllib3\nurllib3.Timeout(5)",
+ # the timeout is given with each request
+ "import urllib3\nhttp = urllib3.PoolManager()\ndef f(): return http.request('GET', URL, timeout=5)",
+ "import urllib3\nhttp = urllib3.PoolManager()\ndef f(**kw): return http.urlopen('GET', URL, **kw)",
+ # requests gives a timeout to each request, or none, whatever the pool says
+ "from urllib3 import PoolManager\nclass A(HTTPAdapter):\n    def init_poolmanager(self, n, m, block=False):\n        self.poolmanager = PoolManager(num_pools=n)",
+ "import socket, urllib3, httplib2\nsocket.setdefaulttimeout(5)\nurllib3.PoolManager()\nhttplib2.Http()",
+ "import httplib2\nhttplib2.Http(timeout=5)",
+ "import httplib2\nhttplib2.Http(None, 5)",
+ "import websocket\nwebsocket.create_connection('wss://h', timeout=5)",
+ "import websocket\nwebsocket.setdefaulttimeout(5)\nwebsocket.create_connection('wss://h')",
+ "import ldap3\nldap3.Connection(ldap3.Server('h'), receive_timeout=5)",
+ # ldap3 keeps the connect_timeout of the server on the socket
+ "import ldap3\nldap3.Connection(ldap3.Server('h', connect_timeout=5))",
+ # the server is made somewhere else
+ "import ldap3\ndef f(server): return ldap3.Connection(server)",
  "import redis\nredis.Redis(socket_timeout=2)",
  "import http.client\nhttp.client.HTTPConnection('h', 80, 10)",
  "import smtplib\nsmtplib.LMTP('h', 2003, None, None, 5)",

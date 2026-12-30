@@ -1,8 +1,8 @@
 # Scan of 32 projects
 
-Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.3.1 and Python 3.14.
+Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.4.0 and Python 3.14.
 
-**24 of 32 projects have a report, 84 reports in all.** A report says that a call has no timeout. It does not say
+**25 of 32 projects have a report, 92 reports in all.** A report says that a call has no timeout. It does not say
 that the call hangs in practice, and most of these were not tried.
 
 Directories with these names were skipped: tests, test, examples, example, docs, testing, scripts, benchmarks, benchmark, cookbook.
@@ -16,9 +16,9 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 | dagster-io/dagster | [`0706cc7`](https://github.com/dagster-io/dagster/tree/0706cc7f933f825ea3f66187156b1164620a7df9) | 8 |
 | PrefectHQ/prefect | [`8bf3b60`](https://github.com/PrefectHQ/prefect/tree/8bf3b6013874753e0f6ec2883747a64369e9259b) | 4 |
 | langgenius/dify | [`071b28f`](https://github.com/langgenius/dify/tree/071b28f2961ea101a2d2f62433d8ff035bca0546) | 5 |
-| open-webui/open-webui | [`8f8ff29`](https://github.com/open-webui/open-webui/tree/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4) | 1 |
-| BerriAI/litellm | [`3eab5fe`](https://github.com/BerriAI/litellm/tree/3eab5fea2911a63d251f7d9a59fdee2661df22b0) | 0 |
-| ray-project/ray | [`7c61b66`](https://github.com/ray-project/ray/tree/7c61b6667574f3d017d5d6fb17ed84183253af35) | 2 |
+| open-webui/open-webui | [`8f8ff29`](https://github.com/open-webui/open-webui/tree/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4) | 3 |
+| BerriAI/litellm | [`3eab5fe`](https://github.com/BerriAI/litellm/tree/3eab5fea2911a63d251f7d9a59fdee2661df22b0) | 1 |
+| ray-project/ray | [`7c61b66`](https://github.com/ray-project/ray/tree/7c61b6667574f3d017d5d6fb17ed84183253af35) | 5 |
 | run-llama/llama_index | [`84453fa`](https://github.com/run-llama/llama_index/tree/84453fa82764fb8053e4ab9e32d68be486f1230d) | 6 |
 | langchain-ai/langchain | [`a561b67`](https://github.com/langchain-ai/langchain/tree/a561b67a812d4c5d4fb6fc2a108e7da8d6a1c68e) | 0 |
 | langchain-ai/langgraph | [`5069018`](https://github.com/langchain-ai/langgraph/tree/5069018864d5f07dd862dce5deceed63de5523da) | 2 |
@@ -27,8 +27,8 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 | celery/celery | [`a81ddb8`](https://github.com/celery/celery/tree/a81ddb86eb84ee395cc776ee18caa4b226ffcfc5) | 1 |
 | home-assistant/core | [`373c94d`](https://github.com/home-assistant/core/tree/373c94d9fb359549ceb48682f9a2d7804762b8bc) | 1 |
 | saltstack/salt | [`e25996f`](https://github.com/saltstack/salt/tree/e25996f4fcc9b9639e6f518d04921b687a4d336e) | 12 (not every file could be checked) |
-| ansible-collections/community.general | [`8427b62`](https://github.com/ansible-collections/community.general/tree/8427b628b71fea72c784b67b42d3056aefa4d4bc) | 1 |
-| frappe/frappe | [`a2ee06c`](https://github.com/frappe/frappe/tree/a2ee06c498faeb71cebcb1ffd16c7b6ca69cd9a5) | 1 |
+| ansible-collections/community.general | [`8427b62`](https://github.com/ansible-collections/community.general/tree/8427b628b71fea72c784b67b42d3056aefa4d4bc) | 2 |
+| frappe/frappe | [`a2ee06c`](https://github.com/frappe/frappe/tree/a2ee06c498faeb71cebcb1ffd16c7b6ca69cd9a5) | 2 |
 | netbox-community/netbox | [`d0ccb7f`](https://github.com/netbox-community/netbox/tree/d0ccb7fe26ce1ce9397ea8c2a02857287a751dd1) | 0 |
 | paperless-ngx/paperless-ngx | [`63f3258`](https://github.com/paperless-ngx/paperless-ngx/tree/63f3258b67a5eaebe405d8bbefd3f1ecdda133d5) | 1 |
 | zulip/zulip | [`f1ccab1`](https://github.com/zulip/zulip/tree/f1ccab18986b911ad941f1c5567c33e926e014ae) | 4 |
@@ -89,10 +89,19 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 ## open-webui/open-webui
 
 - [`backend/lock-licenses.py:34`](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/backend/lock-licenses.py#L34) TMO501 urllib.request.urlopen without timeout can block forever
+- [`backend/open_webui/routers/auths.py:491`](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/backend/open_webui/routers/auths.py#L491) TMO502 ldap3.Connection without receive_timeout can block forever
+- [`backend/open_webui/routers/auths.py:606`](https://github.com/open-webui/open-webui/blob/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4/backend/open_webui/routers/auths.py#L606) TMO502 ldap3.Connection without receive_timeout can block forever
+
+## BerriAI/litellm
+
+- [`litellm/rust_bridge/host/routes/messages.py:2025`](https://github.com/BerriAI/litellm/blob/3eab5fea2911a63d251f7d9a59fdee2661df22b0/litellm/rust_bridge/host/routes/messages.py#L2025) TMO402 urllib3.HTTPSConnectionPool without timeout: requests can block forever
 
 ## ray-project/ray
 
 - [`python/ray/_private/services.py:857`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/_private/services.py#L857) TMO101 redis.StrictRedis without socket_timeout can block forever (redis-py < 8)
+- [`python/ray/autoscaler/_private/gcp/config.py:268`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/config.py#L268) TMO403 httplib2.Http without timeout: requests can block forever
+- [`python/ray/autoscaler/_private/gcp/node.py:339`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/node.py#L339) TMO403 httplib2.Http without timeout: requests can block forever
+- [`python/ray/autoscaler/_private/gcp/node.py:641`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/node.py#L641) TMO403 httplib2.Http without timeout: requests can block forever
 - [`python/ray/util/check_open_ports.py:63`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/util/check_open_ports.py#L63) TMO501 urllib.request.urlopen without timeout can block forever
 
 ## run-llama/llama_index
@@ -144,10 +153,12 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 ## ansible-collections/community.general
 
 - [`plugins/callback/mail.py:126`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/callback/mail.py#L126) TMO501 smtplib.SMTP without timeout can block forever
+- [`plugins/inventory/xen_orchestra.py:158`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/inventory/xen_orchestra.py#L158) TMO404 websocket.create_connection without timeout can block forever
 
 ## frappe/frappe
 
 - [`.github/helper/roulette.py:94`](https://github.com/frappe/frappe/blob/a2ee06c498faeb71cebcb1ffd16c7b6ca69cd9a5/.github/helper/roulette.py#L94) TMO501 urllib.request.urlopen without timeout can block forever
+- [`frappe/integrations/doctype/ldap_settings/test_ldap_settings.py:134`](https://github.com/frappe/frappe/blob/a2ee06c498faeb71cebcb1ffd16c7b6ca69cd9a5/frappe/integrations/doctype/ldap_settings/test_ldap_settings.py#L134) TMO502 ldap3.Connection without receive_timeout can block forever
 
 ## paperless-ngx/paperless-ngx
 

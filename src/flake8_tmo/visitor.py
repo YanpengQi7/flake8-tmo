@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterator
 from urllib.parse import parse_qsl, urlsplit
 
 from .names import Names
-from .rules import ANY_DRIVER, BY_TARGET, DRIVERS, ENGINES, Rule
+from .rules import ANY_DRIVER, BY_TARGET, DRIVERS, ENGINES, URLLIB3_POOLS, Rule
 
 Finding = tuple[int, int, str]
 DSN = re.compile(r"(\w+)\s*=\s*('(?:[^'\\]|\\.)*'|\S*)")  # libpq "key=value key='value'"
@@ -173,17 +173,46 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
     return f"{rule.code} {message} (for example, add {hint})"
 
 
+def _covered(tree: ast.AST, calls: list[tuple[ast.Call, str, list[ast.Call]]]) -> set[str]:
+    """Codes and names that something else in this file already gives a timeout, or may give one."""
+    def has(call: ast.Call, keyword: str) -> bool:
+        return any(kw.arg in (keyword, None) for kw in call.keywords)
+
+    out: set[str] = set()
+    defaults = {
+        "socket.setdefaulttimeout": {"TMO402", "TMO403", "TMO501"},
+        "websocket.setdefaulttimeout": {"TMO404"},
+    }
+    for call, name, _ in calls:
+        if name in defaults and call.args and _literal(call.args[0]) is not None:
+            out |= defaults[name]
+    servers = [call for call, name, _ in calls if name in ("ldap3.Server", "ldap3.core.server.Server")]
+    # ldap3 also uses the connect_timeout of the server for reading, if the connection sets nothing
+    if not servers or any(has(server, "connect_timeout") or len(server.args) > 7 for server in servers):
+        out.add("TMO502")
+    for node in ast.walk(tree):
+        # A urllib3 pool is fine if the requests set the timeout. The "requests" library always
+        # does that for the pool that an adapter makes in these methods.
+        if (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            and node.func.attr in ("request", "urlopen", "request_encode_url", "request_encode_body")
+            and has(node, "timeout")
+        ) or (
+            isinstance(node, ast.FunctionDef) and node.name in ("init_poolmanager", "proxy_manager_for")
+        ):
+            out |= URLLIB3_POOLS
+            break
+    return out
+
+
 def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Iterator[Finding]:
     """*lowest* maps a package name to the lowest version the project allows."""
     calls = list(Names(tree).resolved())
-    default_timeout = any(
-        name == "socket.setdefaulttimeout" and call.args and _literal(call.args[0]) is not None
-        for call, name, _ in calls
-    )
+    covered = _covered(tree, calls)
     for call, name, makers in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
         made = name.removesuffix(".connect") if makers else ""
         rule = _driver(call) if name in ENGINES else BY_TARGET.get(made or name)
-        if rule is None or (rule.code == "TMO501" and default_timeout):
+        if rule is None or rule.code in covered or name in covered:
             continue
         if made:
             texts = [_check_connect(call, name, rule, maker) for maker in makers] if made in rule.lazy else []

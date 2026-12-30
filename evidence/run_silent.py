@@ -1,6 +1,6 @@
 """Run every case in silent_cases.py and print how long each call stayed blocked.
 
-usage: python run_silent.py [--only PREFIX]   (libraries must be installed)
+usage: python run_silent.py [--only PREFIX,PREFIX]   (libraries must be installed)
 """
 import pathlib, re, socket, subprocess, sys, threading
 
@@ -29,9 +29,9 @@ def run(name):
 
 
 threading.Thread(target=accept, daemon=True).start()
-prefix = sys.argv[2] if sys.argv[1:2] == ["--only"] else ""
+prefixes = tuple(sys.argv[2].split(",")) if sys.argv[1:2] == ["--only"] else ("",)
 names = re.findall(r"^def (\w+)\(\):", (HERE / "silent_cases.py").read_text(), re.M)
-threads = [threading.Thread(target=run, args=(n,)) for n in names if n.startswith(prefix)]
+threads = [threading.Thread(target=run, args=(n,)) for n in names if n.startswith(prefixes)]
 for t in threads:
     t.start()
 for t in threads:
