@@ -82,17 +82,20 @@ I have proposed fixes for some of them:
 [Prefect](https://github.com/PrefectHQ/prefect/pull/24753). All three were open and
 not merged on December 29, 2026.
 
-All rows except Airflow come from running the tool on 32 popular projects. It
-reported something in 25 of them, 92 calls in all.
+All rows except Airflow come from running the tool on 32 popular projects. Version
+0.5.0 reports something in 24 of them, 90 calls in all.
 [The scan](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.md)
 lists every project, commit and report, and
 [`scan_projects.py`](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.py)
-repeats it. Many of the reports are in build scripts and test helpers, where a
-hang matters less. I read the source of the 8 calls that the new rules in 0.4.0 added.
-Seven do connect without a timeout. One, in LiteLLM, only builds a urllib3 pool for
-the text of an error message. The first scan also had three wrong reports in Prefect, because
-the tool took the redis-py version from the development dependencies. Version 0.3.1
-fixed this.
+repeats it.
+
+How many of the reports are wrong? Claude, an AI model, read the source of all 92
+reports of version 0.4.0. No person has checked its answers. 78 were right, 6 are right
+only with redis-py below 8, and 8 were wrong because the code never connects. Version
+0.5.0 fixes 2 of those 8. Of the 78, 56 are in product code and the others in build
+scripts and tests, where a hang matters less.
+[The list](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_verdicts.md)
+gives a reason for each one.
 
 ## Install
 
@@ -117,7 +120,7 @@ flake8-tmo . --min-versions=redis=7.4       # set the redis-py version yourself
   `site-packages`, `node_modules`, `.git`, `.tox` and similar directories. A path
   you name yourself is always checked.
 - flake8 settings do not apply here. It has its own, see below.
-- Tests are checked too. In the 32 projects above, 215 of the 302 reports of a run
+- Tests are checked too. In the 32 projects above, 202 of the 288 reports of a run
   without `--exclude` were in tests. To leave them out, use
   `--exclude='tests,test,test_*.py,*_test.py,conftest.py'`.
 - Findings go to stdout, the summary and errors to stderr.
@@ -150,6 +153,22 @@ Options on the command line are added to these. `--isolated` ignores the table.
 
 - `--format=github` prints annotations that GitHub Actions shows next to the code.
 - `--format=json` prints one object with `findings`, `errors` and `files_checked`.
+- `--format=sarif` (0.5.0, not on PyPI yet) is for GitHub code scanning. There you can dismiss a
+  report, and a pull request shows only the new ones. For private repositories GitHub
+  asks for a paid plan.
+
+```yaml
+permissions:
+  contents: read
+  security-events: write
+steps:
+  - uses: actions/checkout@v5
+  - uses: astral-sh/setup-uv@v7
+  - run: uvx flake8-tmo . --format=sarif > flake8-tmo.sarif || test $? = 1
+  - uses: github/codeql-action/upload-sarif@v4
+    with:
+      sarif_file: flake8-tmo.sarif
+```
 
 ## With flake8, pre-commit or GitHub Actions
 
@@ -202,6 +221,7 @@ the command, so it reads `[tool.flake8-tmo]` instead.
 | TMO402 | urllib3: `PoolManager`, `ProxyManager`, `HTTPConnectionPool`, `Timeout(...)` without a read limit (0.4.0) | `timeout`; `total`, `read` for `Timeout` |
 | TMO403 | `httplib2.Http` (0.4.0) | `timeout` |
 | TMO404 | `websocket.create_connection` from websocket-client (0.4.0) | `timeout` |
+| TMO405 | `influxdb.InfluxDBClient`, `DataFrameClient`, `from_dsn` (0.5.0) | `timeout` |
 | TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen` | `timeout` |
 | TMO502 | `ldap3.Connection` (0.4.0) | `receive_timeout`, or `connect_timeout` on the `Server` |
 | TMO901 | off by default: the timeout is literally `None` | |
