@@ -1,4 +1,5 @@
 """Run the flake8-tmo command the way a user does."""
+import json
 import os
 import subprocess
 import sys
@@ -219,6 +220,77 @@ def test_redis_version(tmp_path):
     assert found(tmo(tmp_path, ".")) == ["TMO101"]
     assert found(tmo(tmp_path / "app", "a.py")) == ["TMO101"]
     assert found(tmo(tmp_path, ".", "--min-versions=redis=8")) == []
+
+
+# output for other programs
+
+def test_json(tmp_path):
+    write(tmp_path, {"a.py": BAD, "broken.py": "x = 1\ndef broken(:\n"})
+    out = tmo(tmp_path, ".", "--format=json")
+    assert out.returncode == 2
+    data = json.loads(out.stdout)
+    assert data["files_checked"] == 1
+    assert [(f["path"], f["line"], f["column"], f["code"]) for f in data["findings"]] == [("a.py", 2, 1, "TMO202")]
+    assert data["findings"][0]["message"].startswith("psycopg2.connect without connect_timeout")
+    assert [(e["path"], e["line"]) for e in data["errors"]] == [("broken.py", 2)]
+
+
+def test_json_without_findings(tmp_path):
+    write(tmp_path, {"a.py": GOOD})
+    out = tmo(tmp_path, ".", "--format=json")
+    assert out.returncode == 0
+    assert json.loads(out.stdout) == {"findings": [], "errors": [], "files_checked": 1}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="the name is not allowed there")
+def test_github_annotations(tmp_path):
+    write(tmp_path, {"a,b:c%.py": BAD, "broken.py": "def broken(:\n"})
+    out = tmo(tmp_path, ".", "--format=github")
+    first, second = out.stdout.splitlines()
+    assert first == "::error file=a%2Cb%3Ac%25.py,line=2,col=1,title=TMO202::a,b:c%25.py" + BAD_LINE
+    assert second.startswith("::error file=broken.py,line=1,title=cannot check::broken.py:1: error: cannot parse")
+    assert out.returncode == 2
+
+
+# [tool.flake8-tmo] in pyproject.toml
+
+def test_config(tmp_path):
+    write(tmp_path, {
+        "pyproject.toml": """[tool.flake8-tmo]
+exclude = ["tests", "src/gen"]
+ignore = ["TMO5"]
+extend-select = ["TMO902"]
+min-versions = ["redis=7.4"]
+""",
+        "tests/a.py": BAD, "src/gen/b.py": BAD,
+        "src/c.py": "import redis, smtplib\nredis.Redis()\nredis.from_url(URL)\nsmtplib.SMTP('h')\n",
+    })
+    assert found(tmo(tmp_path, ".")) == ["TMO101", "TMO902"]
+    # the same from a subdirectory, where a path in the file still starts at the file
+    assert found(tmo(tmp_path / "src", ".")) == ["TMO101", "TMO902"]
+    # options are added to it, and a version on the command line wins
+    assert found(tmo(tmp_path, ".", "--ignore=TMO902", "--min-versions=redis=8")) == []
+    assert found(tmo(tmp_path, ".", "--isolated")) == ["TMO501", "TMO202", "TMO202"]
+
+
+def test_config_of_another_repository_is_not_used(tmp_path):
+    write(tmp_path, {"pyproject.toml": "[tool.flake8-tmo]\nignore = ['TMO202']\n", "repo/.git/HEAD": "", "repo/a.py": BAD})
+    assert found(tmo(tmp_path / "repo", ".")) == ["TMO202"]
+
+
+@pytest.mark.parametrize("text,message", [
+    ("[tool.flake8-tmo]\nignores = ['TMO5']", "no setting 'ignores'"),
+    ("[tool.flake8-tmo]\nignore = ['E501']", "no rule starts with 'E501'"),
+    ("[tool.flake8-tmo]\nexclude = [1]", "exclude must be a list of strings"),
+    ("[tool.flake8-tmo]\nmin-versions = ['redis']", "expected name=version"),
+    ("[tool]\nflake8-tmo = 1", "must be a table"),
+    ("[tool.flake8-tmo", "pyproject.toml: "),
+])
+def test_bad_config_is_a_clear_error(tmp_path, text, message):
+    write(tmp_path, {"pyproject.toml": text, "a.py": GOOD})
+    out = tmo(tmp_path, ".")
+    assert out.returncode == 2
+    assert message in out.stderr
 
 
 # the same comments silence the same lines as in flake8

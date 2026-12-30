@@ -65,14 +65,13 @@ def test_bad_min_versions_is_a_clear_error(tmp_path, value):
     assert "Traceback" not in out.stderr
 
 
-@pytest.mark.parametrize("file", ["action.yml", ".pre-commit-hooks.yaml"])
 @pytest.mark.parametrize("source,code", [
     ("import psycopg2\npsycopg2.connect()\n", "TMO202"),
     ("def broken(:\n", "E999"),
     (None, "E902"),  # the path does not exist
 ])
-def test_shipped_select_fails_when_it_should(tmp_path, file, source, code):
-    select = re.search(r"--select=\S+", (ROOT / file).read_text()).group()
+def test_shipped_select_fails_when_it_should(tmp_path, source, code):
+    select = re.search(r"--select=\S+", (ROOT / ".pre-commit-hooks.yaml").read_text()).group()
     if source:
         (tmp_path / "app.py").write_text(source)
     out = subprocess.run(

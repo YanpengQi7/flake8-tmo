@@ -5,15 +5,18 @@ import argparse
 import ast
 import glob
 import io
+import json
 import os
 import re
 import sys
 import tokenize
+import tomllib
 import warnings
 from collections.abc import Callable, Iterator
 from fnmatch import fnmatchcase
 from importlib.metadata import version
 from pathlib import Path
+from typing import Any
 
 from .rules import CODES, OPTIONAL_CODES
 from .versions import for_file, parse_minimums
@@ -39,7 +42,13 @@ exit codes:
   1  problems found
   2  something could not be checked: a missing path, a directory without
      Python files, a file that cannot be read or parsed, or a bad option
+
+settings can also be in pyproject.toml:
+  [tool.flake8-tmo]
+  exclude = ["tests", "*_pb2.py"]
+  ignore = ["TMO501"]
 """
+CONFIG_KEYS = ("exclude", "ignore", "extend-select", "min-versions")
 
 
 def _split(values: list[str]) -> list[str]:
@@ -49,23 +58,37 @@ def _split(values: list[str]) -> list[str]:
 class _Failures:
     """Whatever could not be checked. Any of these makes the command fail."""
 
-    def __init__(self) -> None:
-        self.count = 0
+    def __init__(self, style: str) -> None:
+        self.style = style
+        self.found: list[dict[str, Any]] = []
 
-    def add(self, path: str, reason: object) -> None:
-        self.count += 1
-        print(f"{path}: error: {reason}", file=sys.stderr)
+    def add(self, path: str, reason: object, line: int | None = None) -> None:
+        self.found.append({"path": path, "line": line, "message": str(reason)})
+        text = f"{path}:{line}: error: {reason}" if line else f"{path}: error: {reason}"
+        print(text, file=sys.stderr)
+        if self.style == "github":
+            print(_annotation(text, "cannot check", file=path, line=line))
+
+
+def _annotation(text: str, title: str, **where: object) -> str:
+    """A line that GitHub Actions shows next to the code."""
+    def escape(value: object, more: str = "") -> str:
+        return "".join(f"%{ord(c):02X}" if c in "%\r\n" + more else c for c in str(value))
+
+    fields = {**where, "title": title}
+    given = ",".join(f"{key}={escape(value, ':,')}" for key, value in fields.items() if value)
+    return f"::error {given}::{escape(text)}"
 
 
 def _is_environment(directory: str) -> bool:
     return any(os.path.exists(os.path.join(directory, marker)) for marker in ENVIRONMENT_MARKERS)
 
 
-def _full_pattern(pattern: str) -> str:
-    """A pattern with a slash is a path, relative to the current directory."""
+def _full_pattern(pattern: str, base: str) -> str:
+    """A pattern with a slash is a path, relative to *base*."""
     if "/" not in pattern:
         return pattern
-    return os.path.normpath(os.path.join(glob.escape(os.getcwd()), pattern))
+    return os.path.normpath(os.path.join(glob.escape(base), pattern))
 
 
 def _walk(root: str, exclude: list[str], failures: _Failures) -> Iterator[str]:
@@ -96,9 +119,9 @@ def _files(paths: list[str], exclude: list[str], failures: _Failures) -> Iterato
     seen = set()
     for path in paths:
         if os.path.isdir(path):
-            before = failures.count
+            before = len(failures.found)
             found = list(_walk(path, exclude, failures))
-            if not found and failures.count == before:
+            if not found and len(failures.found) == before:
                 failures.add(path, "no Python files found")
         else:
             found = [path]  # if it does not exist, reading it says so
@@ -164,6 +187,46 @@ def _codes(value: str) -> str:
     return value
 
 
+def _config() -> tuple[Path, dict[str, list[str]]]:
+    """[tool.flake8-tmo] from the nearest pyproject.toml that has it, up to the root of the repository.
+
+    Raises ValueError if it cannot be used: a setting must not be skipped silently.
+    """
+    here = Path.cwd()
+    for folder in (here, *here.parents):
+        path = folder / "pyproject.toml"
+        if path.is_file():
+            try:
+                tool = tomllib.loads(path.read_text(encoding="utf-8")).get("tool")
+            except (OSError, ValueError) as error:
+                raise ValueError(f"{path}: {error}") from None
+            table = tool.get("flake8-tmo") if isinstance(tool, dict) else None
+            if table is not None:
+                return folder, _check_config(path, table)
+        if (folder / ".git").exists():
+            break
+    return here, {}
+
+
+def _check_config(path: Path, table: Any) -> dict[str, list[str]]:
+    where = f"{path}: [tool.flake8-tmo]"
+    if not isinstance(table, dict):
+        raise ValueError(f"{where} must be a table")
+    out = {}
+    for key, value in table.items():
+        if key not in CONFIG_KEYS:
+            raise ValueError(f"{where} has no setting {key!r}, only {', '.join(CONFIG_KEYS)}")
+        out[key] = [value] if isinstance(value, str) else value
+        if not isinstance(out[key], list) or not all(isinstance(v, str) for v in out[key]):
+            raise ValueError(f"{where} {key} must be a list of strings")
+        if key in ("ignore", "extend-select"):
+            try:
+                _codes(",".join(out[key]))
+            except argparse.ArgumentTypeError as error:
+                raise ValueError(f"{where} {key}: {error}") from None
+    return out
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="flake8-tmo",
@@ -191,6 +254,14 @@ def _parser() -> argparse.ArgumentParser:
         "--min-versions", action="append", default=[], metavar="NAME=VERSION",
         help="lowest library versions you support, e.g. redis=7.4 (default: read from your project files)",
     )
+    parser.add_argument(
+        "--format", choices=("text", "github", "json"), default="text",
+        help="text (default), github (annotations in GitHub Actions) or json",
+    )
+    parser.add_argument(
+        "--isolated", action="store_true",
+        help="do not read [tool.flake8-tmo] from pyproject.toml",
+    )
     parser.add_argument("--version", action="version", version=f"%(prog)s {version('flake8-tmo')}")
     return parser
 
@@ -203,19 +274,26 @@ def run(argv: list[str] | None = None) -> int:
     parser = _parser()
     options = parser.parse_args(argv)
     try:
-        versions = parse_minimums(_split(options.min_versions))
+        base, config = (Path.cwd(), {}) if options.isolated else _config()
+        versions = parse_minimums(_split(config.get("min-versions", [])))
+    except ValueError as error:
+        parser.error(str(error))
+    try:
+        versions |= parse_minimums(_split(options.min_versions))
     except ValueError as error:
         parser.error(f"argument --min-versions: {error}")
-    ignored = tuple(_split(options.ignore))
-    wanted = tuple(_split(options.extend_select))
+    ignored = tuple(_split(config.get("ignore", []) + options.ignore))
+    wanted = tuple(_split(config.get("extend-select", []) + options.extend_select))
     codes = {
         c for c in CODES
         if (c not in OPTIONAL_CODES or c.startswith(wanted)) and not c.startswith(ignored)
     }
+    exclude = [_full_pattern(p, str(base)) for p in _split(config.get("exclude", []))]
+    exclude += [_full_pattern(p, os.getcwd()) for p in _split(options.exclude)]
 
-    failures = _Failures()
-    checked = found = unknown = 0
-    exclude = [_full_pattern(p) for p in _split(options.exclude)]
+    failures = _Failures(options.format)
+    found: list[dict[str, Any]] = []
+    checked = unknown = 0
     for path in _files(options.paths, exclude, failures):
         def lowest(package: str, path: str = path) -> tuple[int, ...] | None:
             return versions.get(package) or for_file(path, package)
@@ -226,32 +304,37 @@ def run(argv: list[str] | None = None) -> int:
             failures.add(path, error.strerror)
             continue
         except SyntaxError as error:
-            where = f"{path}:{error.lineno}" if error.lineno else path
-            failures.add(where, f"cannot parse: {error.msg}")
+            failures.add(path, f"cannot parse: {error.msg}", error.lineno)
             continue
         except (ValueError, RecursionError, MemoryError) as error:
             failures.add(path, f"cannot parse: {error or type(error).__name__}")
             continue
         checked += 1
         for line, col, text in findings:
-            code = text.split()[0]
+            code, _, message = text.partition(" ")
             if code in codes:
-                found += 1
-                print(f"{path}:{line}:{col + 1}: {text}")
+                found.append({"path": path, "line": line, "column": col + 1, "code": code, "message": message})
+                full = f"{path}:{line}:{col + 1}: {text}"
+                if options.format == "text":
+                    print(full)
+                elif options.format == "github":
+                    print(_annotation(full, code, file=path, line=line, col=col + 1))
             elif code == "TMO902" and not code.startswith(ignored):
                 unknown += 1
 
+    if options.format == "json":
+        print(json.dumps({"findings": found, "errors": failures.found, "files_checked": checked}, indent=2))
     sys.stdout.flush()
-    say = [f"{_plural(found, 'problem')} in {_plural(checked, 'file')}."]
+    say = [f"{_plural(len(found), 'problem')} in {_plural(checked, 'file')}."]
     if unknown:
         say.append(
             f"{_plural(unknown, 'more call')} with a URL that is not a literal: "
             "add --extend-select=TMO902 to see them."
         )
-    if failures.count:
-        say.append(f"{_plural(failures.count, 'error')}: not everything was checked.")
+    if failures.found:
+        say.append(f"{_plural(len(failures.found), 'error')}: not everything was checked.")
     print("\n".join(say), file=sys.stderr)
-    return FAILED if failures.count else FOUND if found else CLEAN
+    return FAILED if failures.found else FOUND if found else CLEAN
 
 
 def main() -> int:
