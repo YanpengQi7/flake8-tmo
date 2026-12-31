@@ -152,7 +152,7 @@ RULES: tuple[Rule, ...] = (
     Rule(
         "TMO204", "{call} without connection_timeout can block forever while connecting",
         "connection_timeout=5",
-        frozenset({"mysql.connector.connect"}),
+        frozenset({"mysql.connector.connect", "mysql.connector.pooling.MySQLConnectionPool"}),
         frozenset({"connection_timeout", "connect_timeout"}),
         skip_if=frozenset({"option_files"}),
     ),
@@ -240,13 +240,14 @@ RULES: tuple[Rule, ...] = (
             "http.client.HTTPConnection", "http.client.HTTPSConnection",
             "ftplib.FTP", "ftplib.FTP_TLS", "imaplib.IMAP4", "imaplib.IMAP4_SSL",
             "poplib.POP3", "poplib.POP3_SSL",
-            "urllib.request.urlopen",
+            "urllib.request.urlopen", "urllib.request.build_opener.open",
         }),
         frozenset({"timeout"}),
         positional=(
             ("socket.create_connection", 1), ("smtplib.SMTP", 3), ("ftplib.FTP", 4),
             ("imaplib.IMAP4", 2), ("poplib.POP3", 2), ("smtplib.LMTP", 4),
             ("http.client.HTTPConnection", 2), ("urllib.request.urlopen", 2),
+            ("urllib.request.build_opener.open", 2),
             # positional only up to Python 3.11
             ("http.client.HTTPSConnection", 4), ("smtplib.SMTP_SSL", 5), ("ftplib.FTP_TLS", 7),
             ("imaplib.IMAP4_SSL", 5), ("poplib.POP3_SSL", 4),
@@ -255,6 +256,12 @@ RULES: tuple[Rule, ...] = (
         lazy=frozenset({
             "smtplib.SMTP", "smtplib.SMTP_SSL", "smtplib.LMTP", "ftplib.FTP", "ftplib.FTP_TLS",
         }),
+    ),
+    Rule(
+        "TMO501", "{call} has no timeout argument and can block forever",
+        "socket.setdefaulttimeout(30), or use urlopen with a timeout",
+        frozenset({"urllib.request.urlretrieve"}),
+        frozenset(),
     ),
 )
 

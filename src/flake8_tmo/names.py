@@ -228,7 +228,7 @@ class Names(ast.NodeVisitor):
         if name := _dotted(node):
             self.bind(name, OTHER)
         # after "ftp.timeout = 5" we no longer know what ftp.connect() does
-        owner = _dotted(node.value)
+        owner = _dotted(node.value) if node.attr != "addheaders" else ""  # only the headers of an urllib opener
         if owner and any(isinstance(target, Result) for target in self._here().all(owner)):
             self.bind(owner, OTHER)
 

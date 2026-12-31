@@ -8,6 +8,8 @@ Versions before 0.4.0 are described in the
 New:
 
 - A rule for influxdb, the client for InfluxDB 1.x (`TMO405`).
+- `TMO501` also reports `urllib.request.urlretrieve` and `build_opener().open`, and `TMO204`
+  reports the `MySQLConnectionPool` of mysql-connector.
 - `--format=sarif` for GitHub code scanning.
 
 Fixed:
@@ -20,6 +22,7 @@ Fixed:
 - `HTTPConnection` and `httplib2.Http` are no longer reported if the code sets their
   `timeout` attribute afterwards.
 - `urlopen("file://" + path)` and `urlopen(path.as_uri())` are no longer reported.
+- `with closing(FTP()) as ftp` is understood, so its `connect()` is checked.
 - psycopg2 with `service=`, and SQLAlchemy with `read_default_file` or `option_files`, are
   no longer reported: the file can set the timeout.
 - pymongo options are found in any case, such as `sockettimeoutms=5000`.

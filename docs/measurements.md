@@ -144,9 +144,13 @@ Python 3.13 on Linux (x86-64), December 31, 2026, with `LIMIT=180 python run_sil
 | `http.client.HTTPConnection`, then `timeout = 2` on the object | error after 2 s |
 | `httplib2.Http`, then `timeout = 2` on the object | error after 2 s |
 | `socket.create_connection` to a server that does not even accept | error after 135 s, from Linux itself |
+| `urllib.request.urlretrieve`, `build_opener().open` | still blocked after 180 s |
+| `urlretrieve` after `socket.setdefaulttimeout(2)`, `build_opener().open` with `timeout=2` | error after 2 s |
+| mysql-connector 26.10.0, `MySQLConnectionPool` | still blocked after 180 s |
+| the same with `connection_timeout=3` | error after 3 s |
 
-So these are not reported when the timeout is set after the call, and neither is a
-`create_connection` whose socket is never read.
+So sockets, `HTTPConnection` and `Http` are not reported when the timeout is set after the
+call, and neither is a `create_connection` whose socket is never read.
 
 ## Things to know
 

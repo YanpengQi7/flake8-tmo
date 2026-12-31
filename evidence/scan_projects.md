@@ -2,23 +2,23 @@
 
 Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.5.0 and Python 3.14.
 
-**24 of 32 projects have a report, 90 reports in all.** A report says that a call has no timeout. It does not say
+**25 of 32 projects have a report, 98 reports in all.** A report says that a call has no timeout. It does not say
 that the call hangs in practice, and most of these were not tried.
 
 Directories with these names were skipped: tests, test, examples, example, docs, testing, scripts, benchmarks, benchmark, cookbook.
 
 | Project | Commit | Reports |
 |---|---|---|
-| apache/superset | [`bee496a`](https://github.com/apache/superset/tree/bee496ab302838a6230b627f965e5054f3a4033b) | 0 |
+| apache/superset | [`bee496a`](https://github.com/apache/superset/tree/bee496ab302838a6230b627f965e5054f3a4033b) | 1 |
 | getsentry/sentry | [`9daf147`](https://github.com/getsentry/sentry/tree/9daf14768eedd421436cde835fde598ef6b4cb16) | 1 |
 | PostHog/posthog | [`91bf421`](https://github.com/PostHog/posthog/tree/91bf421c3992a75773e7b2a5194978f76b57fa22) | 6 |
-| mlflow/mlflow | [`e9e44f4`](https://github.com/mlflow/mlflow/tree/e9e44f4835e3f648354723cfba41d34cd21af862) | 2 |
+| mlflow/mlflow | [`e9e44f4`](https://github.com/mlflow/mlflow/tree/e9e44f4835e3f648354723cfba41d34cd21af862) | 4 |
 | dagster-io/dagster | [`0706cc7`](https://github.com/dagster-io/dagster/tree/0706cc7f933f825ea3f66187156b1164620a7df9) | 8 |
 | PrefectHQ/prefect | [`8bf3b60`](https://github.com/PrefectHQ/prefect/tree/8bf3b6013874753e0f6ec2883747a64369e9259b) | 4 |
 | langgenius/dify | [`071b28f`](https://github.com/langgenius/dify/tree/071b28f2961ea101a2d2f62433d8ff035bca0546) | 5 |
 | open-webui/open-webui | [`8f8ff29`](https://github.com/open-webui/open-webui/tree/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4) | 3 |
 | BerriAI/litellm | [`3eab5fe`](https://github.com/BerriAI/litellm/tree/3eab5fea2911a63d251f7d9a59fdee2661df22b0) | 0 |
-| ray-project/ray | [`7c61b66`](https://github.com/ray-project/ray/tree/7c61b6667574f3d017d5d6fb17ed84183253af35) | 5 |
+| ray-project/ray | [`7c61b66`](https://github.com/ray-project/ray/tree/7c61b6667574f3d017d5d6fb17ed84183253af35) | 7 |
 | run-llama/llama_index | [`84453fa`](https://github.com/run-llama/llama_index/tree/84453fa82764fb8053e4ab9e32d68be486f1230d) | 6 |
 | langchain-ai/langchain | [`a561b67`](https://github.com/langchain-ai/langchain/tree/a561b67a812d4c5d4fb6fc2a108e7da8d6a1c68e) | 0 |
 | langchain-ai/langgraph | [`5069018`](https://github.com/langchain-ai/langgraph/tree/5069018864d5f07dd862dce5deceed63de5523da) | 2 |
@@ -26,21 +26,25 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 | celery/kombu | [`93f1a75`](https://github.com/celery/kombu/tree/93f1a752d7d50ea26e850473edd560479a3fdfb9) | 6 |
 | celery/celery | [`a81ddb8`](https://github.com/celery/celery/tree/a81ddb86eb84ee395cc776ee18caa4b226ffcfc5) | 1 |
 | home-assistant/core | [`373c94d`](https://github.com/home-assistant/core/tree/373c94d9fb359549ceb48682f9a2d7804762b8bc) | 1 |
-| saltstack/salt | [`e25996f`](https://github.com/saltstack/salt/tree/e25996f4fcc9b9639e6f518d04921b687a4d336e) | 12 (not every file could be checked) |
+| saltstack/salt | [`e25996f`](https://github.com/saltstack/salt/tree/e25996f4fcc9b9639e6f518d04921b687a4d336e) | 13 (not every file could be checked) |
 | ansible-collections/community.general | [`8427b62`](https://github.com/ansible-collections/community.general/tree/8427b628b71fea72c784b67b42d3056aefa4d4bc) | 2 |
 | frappe/frappe | [`a2ee06c`](https://github.com/frappe/frappe/tree/a2ee06c498faeb71cebcb1ffd16c7b6ca69cd9a5) | 1 |
 | netbox-community/netbox | [`d0ccb7f`](https://github.com/netbox-community/netbox/tree/d0ccb7fe26ce1ce9397ea8c2a02857287a751dd1) | 0 |
 | paperless-ngx/paperless-ngx | [`63f3258`](https://github.com/paperless-ngx/paperless-ngx/tree/63f3258b67a5eaebe405d8bbefd3f1ecdda133d5) | 1 |
 | zulip/zulip | [`f1ccab1`](https://github.com/zulip/zulip/tree/f1ccab18986b911ad941f1c5567c33e926e014ae) | 4 |
 | deepset-ai/haystack | [`1a48575`](https://github.com/deepset-ai/haystack/tree/1a48575e134e80d0666cb22af7b8ffeeef4a9b61) | 0 |
-| crewAIInc/crewAI | [`7122963`](https://github.com/crewAIInc/crewAI/tree/7122963e4f05905a6c9581f8669830f362b4c5a6) | 1 (not every file could be checked) |
+| crewAIInc/crewAI | [`7122963`](https://github.com/crewAIInc/crewAI/tree/7122963e4f05905a6c9581f8669830f362b4c5a6) | 2 (not every file could be checked) |
 | infiniflow/ragflow | [`1bb52b8`](https://github.com/infiniflow/ragflow/tree/1bb52b867c61c113b5d909281ac341922a8ed0cd) | 0 |
 | chroma-core/chroma | [`de23e66`](https://github.com/chroma-core/chroma/tree/de23e66316caa9edbc571427c9d9e617a8abf458) | 2 |
 | feast-dev/feast | [`9fecb8b`](https://github.com/feast-dev/feast/tree/9fecb8b0aa6866b78e7ab542c3690099609b300c) | 1 |
 | great-expectations/great_expectations | [`8af0e83`](https://github.com/great-expectations/great_expectations/tree/8af0e83b93a538f6a7e6438efdaa892ad2fb4f00) | 8 |
 | LMCache/LMCache | [`8cfce60`](https://github.com/LMCache/LMCache/tree/8cfce6020013085f8f28c8a1a1224fc32854d586) | 0 |
-| vllm-project/vllm | [`f3068dd`](https://github.com/vllm-project/vllm/tree/f3068dd7bc7eb2628c27b719caae32db0ee792d3) | 6 |
+| vllm-project/vllm | [`f3068dd`](https://github.com/vllm-project/vllm/tree/f3068dd7bc7eb2628c27b719caae32db0ee792d3) | 7 |
 | sgl-project/sglang | [`b65e8aa`](https://github.com/sgl-project/sglang/tree/b65e8aa8d5a5ceb0d5c90a77297426ab99fec147) | 2 |
+
+## apache/superset
+
+- [`superset/commands/dataset/importers/v1/utils.py:1514`](https://github.com/apache/superset/blob/bee496ab302838a6230b627f965e5054f3a4033b/superset/commands/dataset/importers/v1/utils.py#L1514) TMO501 urllib.request.build_opener.open without timeout can block forever
 
 ## getsentry/sentry
 
@@ -59,6 +63,8 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 
 - [`bin/install.py:206`](https://github.com/mlflow/mlflow/blob/e9e44f4835e3f648354723cfba41d34cd21af862/bin/install.py#L206) TMO501 urllib.request.urlopen without timeout can block forever
 - [`dev/classify_flaky_tests.py:161`](https://github.com/mlflow/mlflow/blob/e9e44f4835e3f648354723cfba41d34cd21af862/dev/classify_flaky_tests.py#L161) TMO501 urllib.request.urlopen without timeout can block forever
+- [`dev/generate_protos.py:275`](https://github.com/mlflow/mlflow/blob/e9e44f4835e3f648354723cfba41d34cd21af862/dev/generate_protos.py#L275) TMO501 urllib.request.urlretrieve has no timeout argument and can block forever
+- [`mlflow/store/artifact/ftp_artifact_repo.py:41`](https://github.com/mlflow/mlflow/blob/e9e44f4835e3f648354723cfba41d34cd21af862/mlflow/store/artifact/ftp_artifact_repo.py#L41) TMO501 ftplib.FTP.connect without timeout can block forever
 
 ## dagster-io/dagster
 
@@ -94,11 +100,13 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 
 ## ray-project/ray
 
+- [`doc/source/custom_directives.py:148`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/doc/source/custom_directives.py#L148) TMO501 urllib.request.urlretrieve has no timeout argument and can block forever
 - [`python/ray/_private/services.py:857`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/_private/services.py#L857) TMO101 redis.StrictRedis without socket_timeout can block forever (redis-py < 8)
 - [`python/ray/autoscaler/_private/gcp/config.py:268`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/config.py#L268) TMO403 httplib2.Http without timeout: requests can block forever
 - [`python/ray/autoscaler/_private/gcp/node.py:339`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/node.py#L339) TMO403 httplib2.Http without timeout: requests can block forever
 - [`python/ray/autoscaler/_private/gcp/node.py:641`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/node.py#L641) TMO403 httplib2.Http without timeout: requests can block forever
 - [`python/ray/util/check_open_ports.py:63`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/util/check_open_ports.py#L63) TMO501 urllib.request.urlopen without timeout can block forever
+- [`release/nightly_tests/stress_tests/test_state_api_with_other_tests.py:51`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/release/nightly_tests/stress_tests/test_state_api_with_other_tests.py#L51) TMO501 urllib.request.urlretrieve has no timeout argument and can block forever
 
 ## run-llama/llama_index
 
@@ -143,6 +151,7 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 - [`salt/returners/postgres.py:230`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/returners/postgres.py#L230) TMO202 psycopg2.connect without connect_timeout can block forever while connecting
 - [`salt/returners/postgres_local_cache.py:175`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/returners/postgres_local_cache.py#L175) TMO202 psycopg2.connect without connect_timeout can block forever while connecting
 - [`salt/runners/manage.py:806`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/runners/manage.py#L806) TMO501 urllib.request.urlopen without timeout can block forever
+- [`salt/utils/http.py:558`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/http.py#L558) TMO501 urllib.request.build_opener.open without timeout can block forever
 - [`salt/utils/smtp.py:101`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/smtp.py#L101) TMO501 smtplib.SMTP without timeout can block forever
 - [`salt/utils/virt.py:35`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/virt.py#L35) TMO501 urllib.request.urlopen without timeout can block forever
 
@@ -168,6 +177,7 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 
 ## crewAIInc/crewAI
 
+- [`lib/crewai-tools/src/crewai_tools/tools/arxiv_paper_tool/arxiv_paper_tool.py:190`](https://github.com/crewAIInc/crewAI/blob/7122963e4f05905a6c9581f8669830f362b4c5a6/lib/crewai-tools/src/crewai_tools/tools/arxiv_paper_tool/arxiv_paper_tool.py#L190) TMO501 urllib.request.urlretrieve has no timeout argument and can block forever
 - [`lib/devtools/src/crewai_devtools/cli.py:1748`](https://github.com/crewAIInc/crewAI/blob/7122963e4f05905a6c9581f8669830f362b4c5a6/lib/devtools/src/crewai_devtools/cli.py#L1748) TMO501 urllib.request.urlopen without timeout can block forever
 
 ## chroma-core/chroma
@@ -197,6 +207,7 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 - [`setup.py:583`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/setup.py#L583) TMO501 urllib.request.urlopen without timeout can block forever
 - [`setup.py:678`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/setup.py#L678) TMO501 urllib.request.urlopen without timeout can block forever
 - [`setup.py:817`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/setup.py#L817) TMO501 urllib.request.urlopen without timeout can block forever
+- [`setup.py:1107`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/setup.py#L1107) TMO501 urllib.request.urlretrieve has no timeout argument and can block forever
 - [`tools/install_nixl_from_source_ubuntu.py:27`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/tools/install_nixl_from_source_ubuntu.py#L27) TMO501 urllib.request.urlopen without timeout can block forever
 
 ## sgl-project/sglang

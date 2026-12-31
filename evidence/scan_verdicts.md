@@ -19,7 +19,7 @@ Most of the calls were only read, not run.
 
 So 8 of 92 reports (9%) were wrong, or 14 of 92 (15%) if you count the ones that depend
 on the redis-py version. Version 0.5.0 no longer makes 2 of the wrong reports, which
-leaves 6 of 90 (7%). The other 6 are in tests and samples, where the code never connects. The
+leaves 6 of these 90 (7%). It also has 8 new ones, listed at the end. The other 6 are in tests and samples, where the code never connects. The
 tool cannot see that without guessing.
 
 The scan skips directories such as `tests` and `examples`. With them, the share of reports
@@ -119,3 +119,19 @@ that do not matter is higher.
 | 90 | vllm-project/vllm | [`tools/install_nixl_from_source_ubuntu.py:27`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/tools/install_nixl_from_source_ubuntu.py#L27) | TMO501 | script | right | install script; other errors are handled, a hang is not |
 | 91 | sgl-project/sglang | [`python/sglang/utils.py:179`](https://github.com/sgl-project/sglang/blob/b65e8aa8d5a5ceb0d5c90a77297426ab99fec147/python/sglang/utils.py#L179) | TMO501 | product | right | helper for requests to the server, Python 3.13 and newer |
 | 92 | sgl-project/sglang | [`python/sglang/utils.py:181`](https://github.com/sgl-project/sglang/blob/b65e8aa8d5a5ceb0d5c90a77297426ab99fec147/python/sglang/utils.py#L181) | TMO501 | product | right | the same helper, older Python |
+
+## New in version 0.5.0
+
+Version 0.5.0 also reports `urlretrieve`, `build_opener().open` and `with closing(FTP())`.
+That adds 8 reports, read in the same way by Claude on December 31, 2026. All 8 are right.
+
+| Project | Place | Code | Kind | Verdict | Reason |
+|---|---|---|---|---|---|
+| apache/superset | [`superset/commands/dataset/importers/v1/utils.py:1514`](https://github.com/apache/superset/blob/bee496ab302838a6230b627f965e5054f3a4033b/superset/commands/dataset/importers/v1/utils.py#L1514) | TMO501 | product | right | download of a dataset, no limit in this file |
+| mlflow/mlflow | [`dev/generate_protos.py:275`](https://github.com/mlflow/mlflow/blob/e9e44f4835e3f648354723cfba41d34cd21af862/dev/generate_protos.py#L275) | TMO501 | script | right | developer script; it retries errors, but not a hang |
+| mlflow/mlflow | [`mlflow/store/artifact/ftp_artifact_repo.py:41`](https://github.com/mlflow/mlflow/blob/e9e44f4835e3f648354723cfba41d34cd21af862/mlflow/store/artifact/ftp_artifact_repo.py#L41) | TMO501 | product | right | `with closing(FTP()) as ftp`, then `connect` without a timeout |
+| ray-project/ray | [`doc/source/custom_directives.py:148`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/doc/source/custom_directives.py#L148) | TMO501 | script | right | build of the documentation |
+| ray-project/ray | [`release/nightly_tests/stress_tests/test_state_api_with_other_tests.py:51`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/release/nightly_tests/stress_tests/test_state_api_with_other_tests.py#L51) | TMO501 | test | right | downloads a test file; errors are handled, a hang is not |
+| saltstack/salt | [`salt/utils/http.py:558`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/http.py#L558) | TMO501 | product | right | the `urllib2` backend; the file uses its timeout settings only for the tornado backend |
+| crewAIInc/crewAI | [`lib/crewai-tools/src/crewai_tools/tools/arxiv_paper_tool/arxiv_paper_tool.py:190`](https://github.com/crewAIInc/crewAI/blob/7122963e4f05905a6c9581f8669830f362b4c5a6/lib/crewai-tools/src/crewai_tools/tools/arxiv_paper_tool/arxiv_paper_tool.py#L190) | TMO501 | product | right | download of a PDF; errors are handled, a hang is not |
+| vllm-project/vllm | [`setup.py:1107`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/setup.py#L1107) | TMO501 | script | right | `setup.py` downloads a wheel |
