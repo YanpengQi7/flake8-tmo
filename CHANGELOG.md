@@ -3,7 +3,7 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
-## Unreleased
+## 0.6.1 (December 31, 2026)
 
 Fixed:
 
