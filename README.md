@@ -227,7 +227,7 @@ the command, so it reads `[tool.flake8-tmo]` instead.
 | TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen`, `build_opener().open` (0.5.0), `urlretrieve` (0.5.0, see below) | `timeout` |
 | TMO502 | `ldap3.Connection` (0.4.0) | `receive_timeout`, or `connect_timeout` on the `Server` |
 | TMO901 | off by default: the timeout is literally `None` | |
-| TMO902 | off by default: the URL or DSN is not a literal, so it cannot be checked | |
+| TMO902 | off by default: the URL or DSN is not a string in this file, or a variable that may hold another one, so it cannot be checked | |
 
 Turn on the optional codes with `--extend-select=TMO901,TMO902`, in the command
 and in flake8. `TMO902` is
@@ -309,8 +309,12 @@ tmo-min-versions = redis=7.4
 
 ## Known limitations
 
-- Variables are not followed, except for the late `connect()` calls above, and
-  nothing is followed across files.
+- A URL in a variable is followed only if the variable can hold nothing else: one
+  assignment of a string or f-string in the same file, in the same function as the call or
+  one around it, and not in a branch that the call is outside of. `self.url` is followed
+  only inside the method that sets it. Other variables, such as a dict of options or a
+  timeout that is `None`, are not followed, except for the late `connect()` calls above.
+  Nothing is followed across files.
 - A SQLAlchemy engine that never connects, for example in a unit test, is still
   reported.
 - Calls with `*args` or `**kwargs` are skipped.

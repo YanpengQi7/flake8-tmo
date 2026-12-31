@@ -3,6 +3,19 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
+## Unreleased
+
+New:
+
+- A URL in a variable is checked like one in the call itself: `URL = "postgresql://h/db"`
+  and then `psycopg2.connect(URL)`. This needs exactly one assignment, which certainly
+  reaches the call: a module constant, a local variable, or `self.url` in the same method.
+  Before, such a call was only reported as the optional `TMO902`.
+
+Fixed:
+
+- `urlopen(url)` is no longer reported if `url` is such a variable with a `file:` URL.
+
 ## 0.5.1 (December 31, 2026)
 
 Fixed:
