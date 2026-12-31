@@ -3,6 +3,13 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
+## Unreleased
+
+Docs:
+
+- The README is much shorter. The details are now in `docs/`: the command, the rules, the
+  results in real projects, and a comparison with other linters, now with precli.
+
 ## 0.6.1 (December 31, 2026)
 
 Fixed:
