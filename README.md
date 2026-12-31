@@ -154,7 +154,7 @@ Options on the command line are added to these. `--isolated` ignores the table.
 
 - `--format=github` prints annotations that GitHub Actions shows next to the code.
 - `--format=json` prints one object with `findings`, `errors` and `files_checked`.
-- `--format=sarif` (0.5.0, not on PyPI yet) is for GitHub code scanning. There you can dismiss a
+- `--format=sarif` (0.5.0) is for GitHub code scanning. There you can dismiss a
   report, and a pull request shows only the new ones. For private repositories GitHub
   asks for a paid plan.
 
@@ -186,7 +186,7 @@ As a pre-commit hook:
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.4.0
+    rev: v0.5.0
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -195,7 +195,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.4.0
+- uses: YanpengQi7/flake8-tmo@v0.5.0
   with:
     paths: src
 ```
