@@ -120,6 +120,9 @@ BAD = [
  ("import sqlalchemy as sa\nsa.create_engine(settings.DATABASE_URL)", "TMO902"),
  ("import sqlalchemy as sa\nsa.create_engine(URL, connect_args={'sslmode': 'require'})", "TMO902"),
  ("import sqlalchemy as sa\nsa.create_engine(f'{scheme}://h/d')", "TMO902"),
+ # SQLAlchemy's own tests: Oracle, reported as MySQL because the URL has options
+ ("import sqlalchemy as sa\nurl = f'oracle+{name}://u:p@h/?service_name=hr'\nsa.create_engine(url)", "TMO902"),
+ ("import sqlalchemy as sa\nsa.create_engine(f'{scheme}://h/d?charset=utf8')", "TMO902"),
  # the call of the proxy itself, as in the tests of CPython, does not make a second one
  ("import xmlrpc.client\np = xmlrpc.client.ServerProxy(url)\np('close')()\np('transport')", "TMO501"),
  ("import xmlrpc.client\ndef f():\n    with xmlrpc.client.ServerProxy(url) as p: p('transport').close()", "TMO501"),

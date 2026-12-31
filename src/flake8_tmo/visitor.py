@@ -177,7 +177,7 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
         state = _url_state(url, rule)
         if state == "set":
             return None
-        if state == "unknown":
+        if state == "unknown" or rule is ANY_DRIVER:  # we do not know which setting the driver needs
             return f"TMO902 {name}: no timeout here, and the URL cannot be checked (for example, add {hint})"
     if rule.fixed_in:
         low = lowest(rule.fixed_in[0])
