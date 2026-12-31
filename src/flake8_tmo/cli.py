@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import ast
+import errno
 import glob
 import io
 import json
@@ -13,7 +14,7 @@ import tokenize
 import tomllib
 import warnings
 from collections.abc import Callable, Iterator
-from fnmatch import fnmatchcase
+from fnmatch import fnmatch, fnmatchcase
 from importlib.metadata import version
 from pathlib import Path
 from typing import Any
@@ -84,6 +85,8 @@ def _annotation(text: str, title: str, **where: object) -> str:
     def escape(value: object, more: str = "") -> str:
         return "".join(f"%{ord(c):02X}" if c in "%\r\n" + more else c for c in str(value))
 
+    if where.get("file"):
+        where["file"] = str(where["file"]).replace(os.sep, "/")  # GitHub does not find a file by its Windows path
     fields = {**where, "title": title}
     given = ",".join(f"{key}={escape(value, ':,')}" for key, value in fields.items() if value)
     return f"::error {given}::{escape(text)}"
@@ -95,7 +98,9 @@ def _sarif(found: list[dict[str, Any]], errors: list[dict[str, Any]]) -> dict[st
         path = Path(item["path"])
         if path.is_absolute() and path.is_relative_to(Path.cwd()):
             path = path.relative_to(Path.cwd())
-        place: dict[str, Any] = {"artifactLocation": {"uri": quote(path.as_posix())}}
+        # "C:/x" is not a path in a URI, so a file outside the current directory needs file:///C:/x on Windows
+        uri = path.as_uri() if path.drive and path.is_absolute() else quote(path.as_posix())
+        place: dict[str, Any] = {"artifactLocation": {"uri": uri}}
         if item["line"]:
             place["region"] = {"startLine": item["line"], "startColumn": item.get("column", 1)}
         return {"physicalLocation": place}
@@ -137,8 +142,8 @@ def _is_environment(directory: str) -> bool:
 
 
 def _full_pattern(pattern: str, base: str) -> str:
-    """A pattern with a slash is a path, relative to *base*."""
-    if "/" not in pattern:
+    """A pattern with a slash (on Windows also a backslash) is a path, relative to *base*."""
+    if "/" not in pattern and os.sep not in pattern:
         return pattern
     return os.path.normpath(os.path.join(glob.escape(base), pattern))
 
@@ -146,7 +151,7 @@ def _full_pattern(pattern: str, base: str) -> str:
 def _walk(root: str, exclude: list[str], failures: _Failures) -> Iterator[str]:
     def excluded(directory: str, name: str) -> bool:
         path = os.path.abspath(os.path.join(directory, name))
-        return any(fnmatchcase(name, p) or fnmatchcase(path, p) for p in exclude)
+        return any(fnmatch(name, p) or fnmatch(path, p) for p in exclude)  # like flake8, ignores case on Windows
 
     def unreadable(error: OSError) -> None:
         failures.add(os.path.normpath(error.filename), error.strerror)
@@ -300,7 +305,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--exclude", action="append", default=[], metavar="PATTERNS",
-        help="skip files and directories with a matching name or path, e.g. tests,'*_pb2.py'",
+        help="skip files and directories with a matching name or path, e.g. \"tests,*_pb2.py\"",
     )
     parser.add_argument(
         "--min-versions", action="append", default=[], metavar="NAME=VERSION",
@@ -338,6 +343,9 @@ def run(argv: list[str] | None = None) -> int:
         versions |= parse_minimums(_split(options.min_versions))
     except ValueError as error:
         parser.error(f"argument --min-versions: {error}")
+    if options.format == "github":
+        for stream in (sys.stdout, sys.stderr):  # what GitHub reads, but not what Python writes on Windows
+            stream.reconfigure(encoding="utf-8", errors=stream.errors)
     ignored = tuple(_split(config.get("ignore", []) + options.ignore))
     wanted = tuple(_split(config.get("extend-select", []) + options.extend_select))
     codes = {
@@ -389,7 +397,7 @@ def run(argv: list[str] | None = None) -> int:
     sys.stdout.flush()
     say = [f"{_plural(len(found), 'problem')} in {_plural(checked, 'file')}."]
     if in_tests := sum(_in_tests(f["path"]) for f in found):
-        say.append(f"{in_tests} of them in tests: add --exclude='{','.join(TESTS)}' to skip those.")
+        say.append(f"{in_tests} of them in tests: add --exclude=\"{','.join(TESTS)}\" to skip those.")
     if unknown:
         say.append(
             f"{_plural(unknown, 'more call')} with a URL that is not a literal: "
@@ -413,7 +421,10 @@ def main() -> int:
         stream.reconfigure(errors="backslashreplace")  # a file name can hold any bytes
     try:
         return run()
-    except BrokenPipeError:  # for example "flake8-tmo . | head"
+    except OSError as error:  # for example "flake8-tmo . | head"
+        # Windows can call a closed pipe an invalid argument
+        if not isinstance(error, BrokenPipeError) and not (os.name == "nt" and error.errno == errno.EINVAL):
+            raise
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return FAILED
     except KeyboardInterrupt:
