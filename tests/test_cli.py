@@ -252,6 +252,12 @@ def test_redis_version(tmp_path):
     assert found(tmo(tmp_path, ".", "--min-versions=redis=8")) == []
 
 
+@pytest.mark.parametrize("encoding", ["utf-16", "utf-8-sig"])
+def test_requirements_written_by_powershell(tmp_path, encoding):
+    write(tmp_path, {"a.py": "import redis\nredis.Redis()\n", "requirements.txt": "redis==5.0.1\r\nsix==1.17.0\r\n".encode(encoding)})
+    assert found(tmo(tmp_path, ".")) == ["TMO101"]
+
+
 # output for other programs
 
 def test_json(tmp_path):

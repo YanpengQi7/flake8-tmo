@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import codecs
 import configparser
 import re
 import sys
@@ -26,7 +27,13 @@ Declared = tuple[str, SpecifierSet]
 
 def _read(path: Path) -> str:
     try:
-        return path.read_text(encoding="utf-8", errors="ignore") if path.is_file() else ""
+        if not path.is_file():
+            return ""
+        with path.open("rb") as file:
+            start = file.read(2)
+        # "pip freeze > requirements.txt" writes UTF-16 in the PowerShell that comes with Windows, and pip reads it
+        encoding = "utf-16" if start in (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE) else "utf-8-sig"
+        return path.read_text(encoding=encoding, errors="ignore")
     except (OSError, ValueError):
         return ""
 

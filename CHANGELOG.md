@@ -5,6 +5,11 @@ Versions before 0.4.0 are described in the
 
 ## Unreleased
 
+Fixed:
+
+- The lowest version is now also found in a `requirements.txt` in UTF-16 or with a byte order
+  mark. `pip freeze > requirements.txt` in the PowerShell that comes with Windows writes UTF-16.
+
 Docs:
 
 - The README is much shorter. The details are now in `docs/`: the command, the rules, the
