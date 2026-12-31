@@ -152,6 +152,35 @@ Python 3.13 on Linux (x86-64), December 31, 2026, with `LIMIT=180 python run_sil
 So sockets, `HTTPConnection` and `Http` are not reported when the timeout is set after the
 call, and neither is a `create_connection` whose socket is never read.
 
+## Measured after 0.5.1
+
+Python 3.13 on Linux (x86-64), December 31, 2026, with `run_silent.py` and a silent server.
+"Blocked" is after 65 s, or after 280 s where it says so.
+
+| Client | Without a timeout | With one |
+|---|---|---|
+| pinotdb 10.0.3, `connect` | blocked (280 s) | `timeout=2`: error after 2 s |
+| the same with `timeout=0` | | blocked |
+| pinotdb 10.0.3, `connect_async` | blocked | `timeout=2`: error after 2 s |
+| `xmlrpc.client.ServerProxy` | blocked | `socket.setdefaulttimeout(2)`, or a `transport` that sets 2 s: error after 2 s |
+
+There is no rule for these:
+
+- **PyHive 0.7.0:** blocked (280 s), also after `socket.setdefaulttimeout(2)`. `connect` has no
+  timeout argument. A `thrift_transport` with `setTimeout(2000)` gave an error after 2 s, but
+  then you have to build the login (SASL) part yourself.
+- **teradatasql 20.0.0.76:** blocked (280 s), also with `connect_timeout="2000"`.
+- **vertica-python 1.4.0, redshift-connector 2.2.1, impyla 0.24.0:** blocked. With
+  `connection_timeout=2`, `timeout=2` and `timeout=2` they gave an error after 2, 3 and 7 s.
+  In the product code of the scanned projects these calls all use `**kwargs`, so a rule would
+  report none of them.
+- **ibm_db 3.4.0:** blocked. With `ConnectTimeout=2` in the connection string it gave an error
+  after 2 s. Only the connect step was measured.
+- **`asyncio.open_connection`, then `read`:** blocked. `asyncio.wait_for` does work.
+- **trino 0.341.0 and presto-python-client 0.8.4:** error after 90 s, three tries of 30 s.
+- **aiosmtplib 6.0.0:** 60 s. **influxdb-client 1.50.0 (InfluxDB 2.x):** 11 s.
+  **pyexasol 4.2.0:** 11 s. **intersystems-irispython 5.4.3:** 5 s.
+
 ## Things to know
 
 - **Retries multiply timeouts.** redis-py and urllib3 retry, so the real wait is

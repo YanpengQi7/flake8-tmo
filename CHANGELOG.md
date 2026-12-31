@@ -3,6 +3,18 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
+## Unreleased
+
+New:
+
+- A rule for pinotdb, the client for Apache Pinot (`TMO206`).
+- `TMO501` also reports `xmlrpc.client.ServerProxy` without a `transport`.
+
+Fixed:
+
+- `redis = cast(Any, None)` after `except ImportError` no longer hides the calls of that
+  library. It is read like `redis = None`.
+
 ## 0.5.1 (December 31, 2026)
 
 Fixed:

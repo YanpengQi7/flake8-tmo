@@ -157,6 +157,14 @@ RULES: tuple[Rule, ...] = (
         skip_if=frozenset({"option_files"}),
     ),
     Rule(
+        "TMO206", "{call} without timeout: queries can block forever",
+        "timeout=30",
+        _names("pinotdb pinotdb.db", "connect connect_async"),
+        frozenset({"timeout"}),
+        skip_if=frozenset({"session"}),  # an httpx client with its own timeout
+        zero_is_forever=True,
+    ),
+    Rule(
         "TMO301", "{call} without timeoutMS or socketTimeoutMS: operations can block forever",
         "timeoutMS=30000",
         frozenset({
@@ -263,6 +271,13 @@ RULES: tuple[Rule, ...] = (
         frozenset({"urllib.request.urlretrieve"}),
         frozenset(),
     ),
+    Rule(
+        "TMO501", "{call} has no timeout argument and can block forever",
+        "socket.setdefaulttimeout(30), or a transport that sets a timeout",
+        _names("xmlrpc.client", "ServerProxy Server"),
+        frozenset({"transport"}),
+        positional=(("xmlrpc.client.ServerProxy", 1), ("xmlrpc.client.Server", 1)),
+    ),
 )
 
 
@@ -333,6 +348,7 @@ TITLES = {
     "TMO203": "MySQL connection without a read timeout",
     "TMO204": "mysql-connector connection without a timeout for connecting",
     "TMO205": "SQLAlchemy engine without a timeout for its driver",
+    "TMO206": "Pinot connection without a timeout",
     "TMO301": "MongoDB client without a timeout",
     "TMO302": "memcached client without a timeout",
     "TMO401": "aiohttp timeout without a total or read limit",

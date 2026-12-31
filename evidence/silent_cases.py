@@ -358,6 +358,78 @@ def kubernetes_default():
     import kubernetes as k; c=k.client.Configuration(); c.host=U[:-1]; k.client.CoreV1Api(k.client.ApiClient(c)).list_namespace()
 def docker_default():
     import docker; docker.DockerClient(base_url=f"tcp://{H}:{P}",version="1.41").ping()
+def pyhive_default():
+    from pyhive import hive; hive.connect(host=H,port=P,username="x")
+def pyhive_socket_default_t2():
+    import socket; socket.setdefaulttimeout(2)
+    from pyhive import hive; hive.connect(host=H,port=P,username="x")
+def pyhive_transport_t2():
+    from pyhive import hive
+    from thrift.transport import TSocket,TTransport
+    s=TSocket.TSocket(H,P); s.setTimeout(2000); hive.connect(thrift_transport=TTransport.TBufferedTransport(s),username="x")
+def pinotdb_default():
+    from pinotdb import connect; connect(host=H,port=P,path="/query/sql",scheme="http").cursor().execute("select 1")
+def pinotdb_t2():
+    from pinotdb import connect; connect(host=H,port=P,path="/query/sql",scheme="http",timeout=2).cursor().execute("select 1")
+def trino_default():
+    import trino; trino.dbapi.connect(host=H,port=P,user="x").cursor().execute("select 1")
+def trino_t2():
+    import trino; trino.dbapi.connect(host=H,port=P,user="x",request_timeout=2).cursor().execute("select 1")
+def presto_default():
+    import prestodb; prestodb.dbapi.connect(host=H,port=P,user="x").cursor().execute("select 1")
+def iris_default():
+    import iris; iris.connect(hostname=H,port=P,namespace="x",username="x",password="x")
+def influxdb_client_default():
+    import influxdb_client; influxdb_client.InfluxDBClient(url=U,token="x",org="x").query_api().query("x")
+def vertica_default():
+    import vertica_python; vertica_python.connect(host=H,port=P,user="x",password="x",database="x")
+def vertica_t2():
+    import vertica_python; vertica_python.connect(host=H,port=P,user="x",password="x",database="x",connection_timeout=2)
+def redshift_default():
+    import redshift_connector; redshift_connector.connect(host=H,port=P,user="x",password="x",database="x")
+def redshift_t2():
+    import redshift_connector; redshift_connector.connect(host=H,port=P,user="x",password="x",database="x",timeout=2)
+def impala_default():
+    from impala.dbapi import connect; connect(host=H,port=P).cursor()
+def impala_t2():
+    from impala.dbapi import connect; connect(host=H,port=P,timeout=2).cursor()
+def aiosmtplib_default():
+    import aiosmtplib; asyncio.run(aiosmtplib.SMTP(hostname=H,port=P).connect())
+def teradata_default():
+    import teradatasql; teradatasql.connect(host=H,dbs_port=str(P),user="x",password="x")
+def teradata_t2():
+    import teradatasql; teradatasql.connect(host=H,dbs_port=str(P),user="x",password="x",connect_timeout="2000")
+def ibm_db_default():
+    import ibm_db; ibm_db.connect(f"DATABASE=x;HOSTNAME={H};PORT={P};PROTOCOL=TCPIP;UID=x;PWD=x;","","")
+def ibm_db_t2():
+    import ibm_db; ibm_db.connect(f"DATABASE=x;HOSTNAME={H};PORT={P};PROTOCOL=TCPIP;UID=x;PWD=x;ConnectTimeout=2;","","")
+def exasol_default():
+    import pyexasol; pyexasol.connect(dsn=f"{H}:{P}",user="x",password="x")
+def open_connection():
+    async def f():
+        r,w=await asyncio.open_connection(H,P); await r.read(1)
+    asyncio.run(f())
+def open_connection_wait_for():
+    async def f():
+        r,w=await asyncio.open_connection(H,P); await asyncio.wait_for(r.read(1),2)
+    asyncio.run(f())
+def pinotdb_t0():
+    from pinotdb import connect; connect(host=H,port=P,path="/query/sql",scheme="http",timeout=0).cursor().execute("select 1")
+async def pinot_async(**k):
+    from pinotdb import connect_async; await connect_async(host=H,port=P,path="/query/sql",scheme="http",**k).cursor().execute("select 1")
+def pinotdb_async():
+    asyncio.run(pinot_async())
+def pinotdb_async_t2():
+    asyncio.run(pinot_async(timeout=2))
+def xmlrpc_default():
+    import xmlrpc.client as x; x.ServerProxy(U).ping()
+def xmlrpc_socket_default_t2():
+    import socket,xmlrpc.client as x; socket.setdefaulttimeout(2); x.ServerProxy(U).ping()
+def xmlrpc_transport_t2():
+    import xmlrpc.client as x
+    class T(x.Transport):
+        def make_connection(self,host): c=super().make_connection(host); c.timeout=2; return c
+    x.ServerProxy(U,transport=T()).ping()
 n=sys.argv[1]; t=time.time()
 try: globals()[n](); r="returned"
 except BaseException as e: r=type(e).__name__

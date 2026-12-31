@@ -124,6 +124,7 @@ that do not matter is higher.
 
 Version 0.5.0 also reports `urlretrieve`, `build_opener().open` and `with closing(FTP())`.
 That adds 8 reports, read in the same way by Claude on December 31, 2026. All 8 are right.
+Version 0.5.1 makes the same 98 reports as 0.5.0.
 
 | Project | Place | Code | Kind | Verdict | Reason |
 |---|---|---|---|---|---|

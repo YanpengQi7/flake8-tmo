@@ -84,7 +84,7 @@ I have proposed fixes for some of them:
 not merged on December 31, 2026.
 
 All rows except Airflow come from running the tool on 32 popular projects. Version
-0.5.0 reports something in 25 of them, 98 calls in all.
+0.5.1 reports something in 25 of them, 98 calls in all.
 [The scan](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.md)
 lists every project, commit and report, and
 [`scan_projects.py`](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.py)
@@ -217,6 +217,7 @@ the command, so it reads `[tool.flake8-tmo]` instead.
 | TMO203 | `pymysql.connect`, `MySQLdb.connect`, `asyncmy.connect`, `create_pool` | `read_timeout` |
 | TMO204 | `mysql.connector.connect`, `pooling.MySQLConnectionPool` (0.5.0) (covers connecting only) | `connection_timeout`, `connect_timeout` |
 | TMO205 | SQLAlchemy and SQLModel `create_engine`, `create_async_engine`, for the drivers below | the driver's setting, in `connect_args` or in the URL |
+| TMO206 | `pinotdb.connect`, `connect_async` (next release) | `timeout` |
 | TMO301 | pymongo and motor clients | `timeoutMS`, `socketTimeoutMS`, also in the URI |
 | TMO302 | pymemcache clients | `timeout` |
 | TMO401 | `aiohttp.ClientTimeout(...)` that drops the 300 s default | `total`, `sock_read` |
@@ -224,7 +225,7 @@ the command, so it reads `[tool.flake8-tmo]` instead.
 | TMO403 | `httplib2.Http` (0.4.0) | `timeout` |
 | TMO404 | `websocket.create_connection` from websocket-client (0.4.0) | `timeout` |
 | TMO405 | `influxdb.InfluxDBClient`, `DataFrameClient`, `from_dsn` (0.5.0) | `timeout` |
-| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen`, `build_opener().open` (0.5.0), `urlretrieve` (0.5.0, see below) | `timeout` |
+| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen`, `build_opener().open` (0.5.0), `urlretrieve` (0.5.0, see below), `xmlrpc.client.ServerProxy` (next release, see below) | `timeout` |
 | TMO502 | `ldap3.Connection` (0.4.0) | `receive_timeout`, or `connect_timeout` on the `Server` |
 | TMO901 | off by default: the timeout is literally `None` | |
 | TMO902 | off by default: the URL or DSN is not a literal, so it cannot be checked | |
@@ -234,7 +235,7 @@ and in flake8. `TMO902` is
 worth it if you want to be strict: `redis.from_url(settings.REDIS_URL)` is a
 very common way to build a client, and by default it is not reported.
 
-For psycopg2, pymongo and `aiohttp.ClientTimeout`, a timeout of `0` means "wait
+For psycopg2, pymongo, pinotdb and `aiohttp.ClientTimeout`, a timeout of `0` means "wait
 forever", so it is reported under the rule's own code.
 
 `ftplib.FTP()` and `smtplib.SMTP()` without a host connect later. For these the
@@ -244,6 +245,9 @@ client is a plain variable) and neither sets a timeout.
 `urlretrieve` has no timeout argument. Use `urlopen(url, timeout=30)` with
 `shutil.copyfileobj`, or call `socket.setdefaulttimeout(30)` once in the program. A file
 that calls `setdefaulttimeout` gets no `TMO402`, `TMO403` and `TMO501` reports.
+
+`xmlrpc.client.ServerProxy` has no timeout argument either. Give it a `transport` that sets
+one, or call `socket.setdefaulttimeout(30)`. A `ServerProxy` with a `transport` is not reported.
 
 `socket.create_connection` is not reported if `settimeout()` follows in the same function,
 before the first `recv()`, or if it only checks that a port is open, as in
@@ -313,6 +317,11 @@ tmo-min-versions = redis=7.4
   nothing is followed across files.
 - A SQLAlchemy engine that never connects, for example in a unit test, is still
   reported.
+- A plain `socket.socket()` and `asyncio.open_connection` are not checked. For the second,
+  use `asyncio.wait_for` or `asyncio.timeout`.
+- SQLAlchemy `engine_from_config` is not checked, because its URL is in a config file.
+- Some database drivers can block forever but have no rule, such as PyHive, oracledb and
+  teradatasql. The measurements say why.
 - Calls with `*args` or `**kwargs` are skipped.
 - A name that may refer to two things at the point of the call is ignored, for
   example one import in `if` and a different one in `else`.
