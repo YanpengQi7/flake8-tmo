@@ -15,6 +15,15 @@ Fixed:
 - `ldap3.Connection` with the fake strategies `MOCK_SYNC` and `MOCK_ASYNC` is no longer
   reported.
 - A urllib3 pool that is only an argument of an urllib3 exception is no longer reported.
+- `socket.create_connection` is no longer reported if `settimeout()` follows, or if nothing
+  reads from the socket, as in `create_connection(address).close()`.
+- `HTTPConnection` and `httplib2.Http` are no longer reported if the code sets their
+  `timeout` attribute afterwards.
+- `urlopen("file://" + path)` and `urlopen(path.as_uri())` are no longer reported.
+- psycopg2 with `service=`, and SQLAlchemy with `read_default_file` or `option_files`, are
+  no longer reported: the file can set the timeout.
+- pymongo options are found in any case, such as `sockettimeoutms=5000`.
+- A timeout given by position to `IMAP4_SSL` or `POP3_SSL` (up to Python 3.11) is found.
 
 Docs:
 

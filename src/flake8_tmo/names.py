@@ -60,6 +60,17 @@ def _dotted(node: ast.expr) -> str:
     return ""
 
 
+def _is_none(values: list[ast.expr]) -> bool:
+    return any(isinstance(value, ast.Constant) and value.value is None for value in values)
+
+
+def unwrapped(expr: ast.expr) -> ast.expr:
+    """The call in "with closing(call()) as x", because closing() returns what it gets."""
+    if isinstance(expr, ast.Call) and len(expr.args) == 1 and _dotted(expr.func) in ("closing", "contextlib.closing"):
+        return expr.args[0]
+    return expr
+
+
 class Names(ast.NodeVisitor):
     """Visit nodes in the order Python runs them.
 
@@ -71,6 +82,7 @@ class Names(ast.NodeVisitor):
     def __init__(self, tree: ast.AST) -> None:
         self.scope = self.module = Scope("module")
         self.calls: list[Call] = []
+        self.limited: set[ast.Call] = set()  # got a timeout after they were made, complete after resolved()
         self.later: deque[tuple[Scope, ast.arguments, list[ast.AST]]] = deque()
         self.visit(tree)
         while self.later:
@@ -92,6 +104,8 @@ class Names(ast.NodeVisitor):
         for call in self.calls:
             targets = self._targets(call)
             makers = [t.call for t in targets if isinstance(t, Result)]
+            if call.attrs == ("settimeout",) and not _is_none(call.node.args):
+                self.limited.update(makers)
             if makers and len(makers) == len(targets):
                 targets = {self._name(made_by[m]) if m in made_by else OTHER for m in makers}
             if len(targets) == 1 and isinstance(name := targets.pop(), str) and name:
@@ -191,10 +205,12 @@ class Names(ast.NodeVisitor):
 
     def _assign(self, target: ast.expr, value: ast.expr) -> None:
         # "except ImportError: redis = None" cannot be what a later call uses
-        is_none = isinstance(value, ast.Constant) and value.value is None
         name = _dotted(target)
-        if name and is_none:
+        if name and _is_none([value]):
             return
+        if isinstance(target, ast.Attribute) and target.attr == "timeout" and not _is_none([value]):
+            made = self._here().all(_dotted(target.value))
+            self.limited.update(t.call for t in made if isinstance(t, Result))
         if name and isinstance(value, ast.Call):
             self.bind(name, Result(value))
         else:
@@ -203,7 +219,7 @@ class Names(ast.NodeVisitor):
     def visit_withitem(self, node: ast.withitem) -> None:
         self.visit(node.context_expr)
         if node.optional_vars:
-            self._assign(node.optional_vars, node.context_expr)
+            self._assign(node.optional_vars, unwrapped(node.context_expr))
 
     def visit_Attribute(self, node: ast.Attribute) -> None:
         self.visit(node.value)

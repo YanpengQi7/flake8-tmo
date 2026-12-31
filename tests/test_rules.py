@@ -137,6 +137,16 @@ BAD = [
  ("import smtplib\ns = smtplib.SMTP(host='h')\ns.connect('h')", "TMO501"),  # once, not twice
  ("import ftplib\nftplib.FTP().connect('h', timeout=None)", "TMO901"),
  ("import ftplib\nftplib.FTP(timeout=None).connect('h')", "TMO901"),
+ # a socket that is read, or whose timeout is set for something else
+ ("import socket\ns = socket.create_connection(a)\ns.recv(1)", "TMO501"),
+ ("import socket\nwith socket.create_connection(a) as s: s.recv(1)", "TMO501"),
+ ("import socket\ns = socket.create_connection(a)\ns.settimeout(None)", "TMO501"),
+ ("import socket\ns = socket.create_connection(a)\ndef f(s): s.settimeout(5)", "TMO501"),
+ ("import smtplib\ns = smtplib.SMTP('h')\ns.sock.settimeout(5)", "TMO501"),  # waits for the greeting in SMTP()
+ ("import websocket\ns = websocket.create_connection('ws://h')\ns.settimeout(5)", "TMO404"),  # the same
+ ("import http.client\nc = http.client.HTTPConnection('h')\nc.timeout = None", "TMO501"),
+ ("from urllib.request import urlopen\nurlopen('http://' + host)", "TMO501"),
+ ("import sqlalchemy as sa\nsa.create_engine('mysql://h/d', connect_args={'charset': 'utf8'})", "TMO205"),
 ]
 GOOD = [
  "import influxdb\ninfluxdb.InfluxDBClient('h', timeout=5)",
@@ -261,6 +271,34 @@ GOOD = [
  "import sqlalchemy as sa\nsa.create_engine()",
  "from sqlalchemy.ext.asyncio import create_async_engine\ncreate_async_engine('postgresql+asyncpg://h/d', connect_args={'command_timeout': 60})",
  "import redis\nredis.from_url(f'redis://{host}:{port}/0?socket_timeout={t}')",
+ # the timeout is set after the call, before anything waits for the server
+ "import socket\ns = socket.create_connection(a)\ns.settimeout(5)",
+ "import socket\nwith socket.create_connection(a) as s:\n    s.settimeout(t)",
+ "import socket\nfrom contextlib import closing\nwith closing(socket.create_connection(a)) as s: s.settimeout(5)",
+ "import socket\nclass A:\n    def f(self):\n        self.s = socket.create_connection(a)\n        self.s.settimeout(5)",
+ "import socket\nif x: s = socket.create_connection(a)\nelse: s = socket.socket()\ns.settimeout(5)",
+ "import http.client\nc = http.client.HTTPConnection('h')\nc.timeout = 5",
+ "import httplib2\nh = httplib2.Http()\nh.timeout = 5",
+ # only a check that the port is open: nothing is read
+ "import socket\nsocket.create_connection(a).close()",
+ "import socket\nsocket.create_connection(a)",
+ "import socket\nwith socket.create_connection(a): ok = True",
+ # no network
+ "from urllib.request import urlopen\nurlopen('file://' + path)",
+ "from urllib.request import urlopen\nurlopen('file://%s' % path)",
+ "from urllib.request import urlopen\nurlopen('file://{}'.format(path))",
+ "from urllib.request import urlopen\nurlopen(url='file:///etc/hosts')",
+ "from urllib.request import urlopen\nurlopen(path.as_uri())",
+ # the timeout may be in the file that these name
+ "import psycopg2\npsycopg2.connect(service='app')",
+ "import psycopg2\npsycopg2.connect('service=app user=u')",
+ "import sqlalchemy as sa\nsa.create_engine('mysql://h/d?read_default_file=~/.my.cnf')",
+ "import sqlalchemy as sa\nsa.create_engine('mysql://h/d', connect_args={'read_default_file': '~/.my.cnf'})",
+ # by position, possible up to Python 3.11
+ "import imaplib\nimaplib.IMAP4_SSL('h', 993, None, None, None, 5)",
+ "import poplib\npoplib.POP3_SSL('h', 995, None, None, 5)",
+ # pymongo ignores the case
+ "from pymongo import MongoClient\nMongoClient('h', sockettimeoutms=5000)",
  # clients that connect later
  "import ftplib\nftplib.FTP()",
  "import ftplib\nftplib.FTP().connect('h', 21, 5)",

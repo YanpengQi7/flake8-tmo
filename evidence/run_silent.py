@@ -1,11 +1,12 @@
 """Run every case in silent_cases.py and print how long each call stayed blocked.
 
 usage: python run_silent.py [--only PREFIX,PREFIX]   (libraries must be installed)
+LIMIT=180 in the environment waits longer than the usual 65 s.
 """
-import pathlib, re, socket, subprocess, sys, threading
+import os, pathlib, re, socket, subprocess, sys, threading
 
 HERE = pathlib.Path(__file__).parent
-LIMIT = 65
+LIMIT = int(os.environ.get("LIMIT", 65))
 
 server = socket.socket()
 server.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

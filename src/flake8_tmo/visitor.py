@@ -5,12 +5,15 @@ import re
 from collections.abc import Callable, Iterator
 from urllib.parse import parse_qsl, urlsplit
 
-from .names import Names
+from .names import Names, unwrapped
 from .rules import ANY_DRIVER, BY_TARGET, DRIVERS, ENGINES, URLLIB3_POOLS, Rule
 
 Finding = tuple[int, int, str]
 DSN = re.compile(r"(\w+)\s*=\s*('(?:[^'\\]|\\.)*'|\S*)")  # libpq "key=value key='value'"
 
+
+# these do not wait for the server until they are used, so a timeout can still be set after the call
+SET_LATER = ("socket.create_connection", "http.client.HTTPConnection", "http.client.HTTPSConnection", "httplib2.Http")
 
 VALUE = "\0"  # stands for the {...} parts of an f-string
 
@@ -62,6 +65,15 @@ def _hides_options(url: str) -> bool:
     return VALUE in scheme or len(end) == 1 or end[-1].count(VALUE) > 1
 
 
+def _start(expr: ast.expr | None) -> str:
+    """The text that "text" + x, "text%s" % x and "text{}".format(x) start with."""
+    if isinstance(expr, ast.BinOp):
+        return _start(expr.left)
+    if isinstance(expr, ast.Call) and isinstance(expr.func, ast.Attribute):
+        return "file:" if expr.func.attr == "as_uri" else _start(expr.func.value)  # as_uri() is from pathlib
+    return _text(expr) or ""
+
+
 def _url_state(expr: ast.expr, rule: Rule) -> str:
     """"set", "missing", "no limit", or "unknown" if we cannot tell."""
     if isinstance(expr, (ast.List, ast.Tuple)):  # pymongo takes a list of hosts
@@ -81,6 +93,8 @@ def _url_state(expr: ast.expr, rule: Rule) -> str:
         pairs = [(k, v.strip("'")) for k, v in DSN.findall(text)]
     wanted = {k.lower() for k in rule.any_of}
     given = [v for k, v in pairs if k.lower() in wanted]
+    if rule.skip_if & {k for k, _ in pairs}:
+        return "set"
     if not given:
         return "unknown" if _hides_options(text) else "missing"
     return "no limit" if all(_no_limit(v, rule) for v in given) else "set"
@@ -135,8 +149,10 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
         return None
     if rule.skip_if & kws.keys():
         return None
-    if name == "urllib.request.urlopen" and call.args and (_text(call.args[0]) or "").startswith(("file:", "data:")):
-        return None  # no network
+    if name == "urllib.request.urlopen":
+        url = call.args[0] if call.args else kws.get("url")
+        if _start(url).startswith(("file:", "data:")):
+            return None  # no network
     message, hint = rule.message.format(call=name), rule.hint
     nested = _nested(call, kws, rule)
     if nested is not None:
@@ -144,7 +160,10 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
             return None
         kws = {k.value: v for k, v in zip(nested.keys, nested.values)}
         message, hint = rule.nested_message.format(call=name), rule.nested_hint
-    given = [kws[k] for k in rule.any_of if k in kws]
+        if rule.skip_if & kws.keys():
+            return None
+    wanted = {k.lower() for k in rule.any_of}  # pymongo takes sockettimeoutms too
+    given = [v for k, v in kws.items() if str(k).lower() in wanted]
     given += [call.args[i] for t, i in rule.positional if t == name and len(call.args) > i]
     state = "missing"
     if given:
@@ -205,10 +224,20 @@ def _covered(tree: ast.AST, calls: list[tuple[ast.Call, str, list[ast.Call]]]) -
     return out
 
 
-def _never_connects(calls: list[tuple[ast.Call, str, list[ast.Call]]]) -> set[ast.expr]:
-    """Clients that are only made to be shown or faked."""
+def _never_waits(tree: ast.AST, calls: list[tuple[ast.Call, str, list[ast.Call]]]) -> set[ast.expr]:
+    """Clients that are only made to be shown or faked, and sockets that are never read."""
     out: set[ast.expr] = set()
+    # Nothing can read from a socket that no name holds. Connecting ends without a timeout
+    # too: the operating system gives up, after 135 s on Linux.
+    sockets = {call for call, name, _ in calls if name == "socket.create_connection"}
+    for node in ast.walk(tree) if sockets else ():
+        if isinstance(node, ast.Expr):
+            out |= sockets & {node.value}
+        elif isinstance(node, ast.withitem) and not node.optional_vars:
+            out |= sockets & {unwrapped(node.context_expr)}
     for call, name, _ in calls:
+        if name == "socket.create_connection.close" and isinstance(call.func, ast.Attribute):
+            out |= sockets & {call.func.value}
         if name.startswith("urllib3.exceptions."):
             out.update(call.args)  # an urllib3 exception takes the pool, and only prints it
         elif name.startswith("ldap3.") and any(
@@ -227,13 +256,16 @@ def _last_part(expr: ast.expr) -> object:
 
 def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Iterator[Finding]:
     """*lowest* maps a package name to the lowest version the project allows."""
-    calls = list(Names(tree).resolved())
+    names = Names(tree)
+    calls = list(names.resolved())
     covered = _covered(tree, calls)
-    never_connects = _never_connects(calls)
+    never_waits = _never_waits(tree, calls)
     for call, name, makers in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
         made = name.removesuffix(".connect") if makers else ""
         rule = _driver(call) if name in ENGINES else BY_TARGET.get(made or name)
-        if rule is None or rule.code in covered or name in covered or call in never_connects:
+        if rule is None or rule.code in covered or name in covered or call in never_waits:
+            continue
+        if name in SET_LATER and call in names.limited:
             continue
         if made:
             texts = [_check_connect(call, name, rule, maker) for maker in makers] if made in rule.lazy else []
