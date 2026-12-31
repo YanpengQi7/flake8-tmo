@@ -254,6 +254,12 @@ def _last_part(expr: ast.expr) -> object:
     return expr.id if isinstance(expr, ast.Name) else _literal(expr)
 
 
+def _with_texts(call: ast.Call, names: Names) -> ast.Call:
+    """The same call, with the strings that its variables stand for."""
+    keywords = [ast.keyword(kw.arg, names.text(kw.value)) for kw in call.keywords]
+    return ast.Call(call.func, [names.text(arg) for arg in call.args], keywords)
+
+
 def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Iterator[Finding]:
     """*lowest* maps a package name to the lowest version the project allows."""
     names = Names(tree)
@@ -262,7 +268,8 @@ def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Ite
     never_waits = _never_waits(tree, calls)
     for call, name, makers in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
         made = name.removesuffix(".connect") if makers and name.endswith(".connect") else ""
-        rule = _driver(call) if name in ENGINES else BY_TARGET.get(made or name)
+        known = _with_texts(call, names) if name in ENGINES or name in BY_TARGET else call
+        rule = _driver(known) if name in ENGINES else BY_TARGET.get(made or name)
         if rule is None or rule.code in covered or name in covered or call in never_waits:
             continue
         if name in SET_LATER and call in names.limited:
@@ -271,6 +278,6 @@ def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Ite
             texts = [_check_connect(call, name, rule, maker) for maker in makers] if made in rule.lazy else []
             text = texts[0] if all(texts) and texts else None
         else:
-            text = _check_call(call, name, rule, lowest)
+            text = _check_call(known, name, rule, lowest)
         if text:
             yield call.lineno, call.col_offset, text

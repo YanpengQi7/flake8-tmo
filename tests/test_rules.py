@@ -378,6 +378,83 @@ GOOD = [
  "def f():\n    global x\n    x = x.connect()\n    x.connect()",
  "import a\na = a.b()\na = a.c()\na.connect()",
 ]
+# a URL in a variable that can hold only that string
+FOLLOWED = [
+ ("import psycopg2\nURL = 'postgresql://h/db'\npsycopg2.connect(URL)", "TMO202"),
+ ("import psycopg2\nURL = 'postgresql://h/db'\ndef f(): return psycopg2.connect(dsn=URL)", "TMO202"),
+ ("import psycopg2\ndef f(): return psycopg2.connect(URL)\nURL = 'postgresql://h/db'", "TMO202"),
+ ("import psycopg2\nURL: str = 'host=h connect_timeout=0'\npsycopg2.connect(URL)", "TMO202"),
+ ("import pymongo\ndef f():\n    u = 'mongodb://h'\n    pymongo.MongoClient(u)", "TMO301"),
+ ("import pymongo\nA = 'a'\npymongo.MongoClient([A, 'b'])", "TMO301"),
+ ("import pymongo\ndef f():\n    u = 'mongodb://h'\n    def g(): return pymongo.MongoClient(u)", "TMO301"),
+ ("import pymongo\nu = 'mongodb://h'\n[pymongo.MongoClient(u) for _ in x]", "TMO301"),
+ ("import pymongo\nclass A:\n    u = 'mongodb://h'\n    c = pymongo.MongoClient(u)", "TMO301"),
+ ("import redis\ndef f():\n    u = f'redis://{host}:{port}/0'\n    redis.from_url(u)", "TMO101"),
+ ("import sqlalchemy as sa\nURL = 'mysql+pymysql://h/d'\nsa.create_engine(URL)", "TMO205"),
+ # set in the same branch as the call, or in one around it
+ ("import pymongo\nif __name__ == '__main__':\n    u = 'mongodb://h'\n    pymongo.MongoClient(u)", "TMO301"),
+ ("import pymongo\ntry:\n    u = 'mongodb://h'\n    if x: pymongo.MongoClient(u)\nexcept E: pass", "TMO301"),
+ # the same name somewhere else does not matter
+ ("import pymongo\nu = 'mongodb://h'\ndef f(u): pass\ndef g(): u = 1\npymongo.MongoClient(u)", "TMO301"),
+ ("import pymongo\nu = other()\ndef f():\n    u = 'mongodb://h'\n    pymongo.MongoClient(u)", "TMO301"),
+ ("from x import *\nimport pymongo\nu = 'mongodb://h'\npymongo.MongoClient(u)", "TMO301"),
+ ("import pymongo\nu = 'mongodb://h'\ndef f():\n    global u\n    pymongo.MongoClient(u)", "TMO301"),
+ # dify's vector stores: an attribute, set in the same method
+ ("import sqlalchemy as sa\nclass A:\n    def __init__(self, c):\n        self.u = f'postgresql+psycopg2://{c.user}:{c.pw}@{c.host}:{c.port}/{c.db}'\n        self.e = sa.create_engine(self.u)", "TMO205"),
+]
+FOLLOWED_GOOD = [
+ "import psycopg2\nURL = 'postgresql://h/db?connect_timeout=5'\npsycopg2.connect(URL)",
+ "import pymongo\ndef f():\n    u = 'mongodb://h/?timeoutMS=5000'\n    pymongo.MongoClient(u)",
+ "import sqlalchemy as sa\nURL = 'sqlite://'\nsa.create_engine(URL)",
+ "from urllib.request import urlopen\nu = 'file:///etc/hosts'\nurlopen(u)",
+]
+# it may hold something else, so there is only the optional TMO902
+NOT_FOLLOWED = [
+ "u = 'mongodb://h'\nu = other()\nMongoClient(u)",
+ "u = 'mongodb://h'\nMongoClient(u)\nu = 'mongodb://b'",
+ "u = 'mongodb://h'\nu += '/?timeoutMS=5'\nMongoClient(u)",
+ "u = None\nu = 'mongodb://h'\nMongoClient(u)",
+ "u = 'mongodb://h'\ndef f(): MongoClient(u)\nu = None",
+ "if x: u = 'mongodb://h'\nMongoClient(u)",
+ "if x: u = 'mongodb://h'\nelse: MongoClient(u)",
+ "if x: u = 'mongodb://h'\ndef f(): MongoClient(u)",
+ "def f():\n    if x: u = 'mongodb://h'\n    def g(): MongoClient(u)",
+ "try: u = 'mongodb://h'\nexcept E: pass\nMongoClient(u)",
+ "try: from cfg import u\nexcept ImportError: u = 'mongodb://h'\nMongoClient(u)",
+ "for _ in x: u = 'mongodb://h'\nMongoClient(u)",
+ "u = 'mongodb://h'\nfor u in x: MongoClient(u)",
+ "u = 'mongodb://h'\nwith x as u: MongoClient(u)",
+ "u = 'mongodb://h'\nif (u := x): MongoClient(u)",
+ "u = 'mongodb://h'\nu, v = x\nMongoClient(u)",
+ "u = 'mongodb://h'\ndel u\nMongoClient(u)",
+ "u = 'mongodb://h'\ndef f(u): MongoClient(u)",
+ "u = 'mongodb://h'\ndef f(u=u): MongoClient(u)",
+ "def f(u='mongodb://h'): MongoClient(u)",
+ "u = 'mongodb://h'\nlambda u: MongoClient(u)",
+ "u = 'mongodb://h'\n[MongoClient(u) for u in x]",
+ "from cfg import u\nMongoClient(u)",
+ "u = 'mongodb://h'\nfrom cfg import *\nMongoClient(u)",
+ "u = 'mongodb://h'\ndef f():\n    global u\n    u = x\nMongoClient(u)",
+ "def f():\n    global u\n    u = 'mongodb://h'\n    MongoClient(u)",
+ "def f():\n    u = 'mongodb://h'\n    def g():\n        nonlocal u\n        u = x\n    MongoClient(u)",
+ "u = other()\nclass A:\n    c = MongoClient(u)\n    u = 'mongodb://h'",
+ "class A:\n    u = 'mongodb://h'\n    def f(self): MongoClient(u)",
+ "class A:\n    u = 'mongodb://h'\n    def f(self): MongoClient(self.u)",
+ "class A:\n    def f(self): self.u = 'mongodb://h'\n    def g(self): MongoClient(self.u)",
+ "class A:\n    def f(self):\n        self.u = 'mongodb://h'\n        self.g()\n        MongoClient(self.u)\n    def g(self): self.u = x",
+ "class A:\n    def f(self):\n        self.u = 'mongodb://h'\n        self.g()\n        MongoClient(self.u)\n    def g(self): self.u += x",
+ "class A:\n    def f(self):\n        if x: self.u = 'mongodb://h'\n        MongoClient(self.u)",
+ "class A:\n    def f(self):\n        self.u = 'mongodb://h'\n        def g(self): MongoClient(self.u)",
+ "o.u = 'mongodb://h'\no = other()\nMongoClient(o.u)",
+ "u = 'mongodb://h' + options\nMongoClient(u)",
+ "MongoClient(['a', u])\nu = 'b'",
+]
+@pytest.mark.parametrize("src,code", FOLLOWED)
+def test_followed(src, code): assert codes(src) == [code]
+@pytest.mark.parametrize("src", FOLLOWED_GOOD)
+def test_followed_good(src): assert codes(src) == []
+@pytest.mark.parametrize("src", NOT_FOLLOWED)
+def test_not_followed(src): assert codes("from pymongo import MongoClient\n" + src) == ["TMO902"]
 @pytest.mark.parametrize("src,code", BAD)
 def test_bad(src, code): assert codes(src) == [code]
 @pytest.mark.parametrize("src", GOOD)

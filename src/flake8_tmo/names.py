@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import ast
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 
@@ -35,6 +35,8 @@ class Scope:
     outside: dict[str, list[Target]] = field(default_factory=dict)
     # names that a "global" or "nonlocal" statement sends to another scope
     sent_to: dict[str, Scope] = field(default_factory=dict)
+    # every time a name got a value, in this scope or through "global": the text and its branch, or None if not a text
+    texts: dict[str, list[tuple[ast.expr, Branch] | None]] = field(default_factory=dict)
 
     def visible(self) -> Iterator[Scope]:
         """This scope and the ones around it, without the classes it cannot see into."""
@@ -66,6 +68,10 @@ def _dotted(node: ast.expr) -> str:
     if isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
         return f"{node.value.id}.{node.attr}"
     return ""
+
+
+def _is_text(expr: ast.expr) -> bool:
+    return isinstance(expr, ast.JoinedStr) or isinstance(expr, ast.Constant) and isinstance(expr.value, str)
 
 
 def _is_none(values: list[ast.expr]) -> bool:
@@ -100,6 +106,9 @@ class Names(ast.NodeVisitor):
         self.branch: Branch = ()
         self.waited: set[ast.Call] = set()  # may have waited for the server by now
         self.limited: set[ast.Call] = set()  # got a timeout after they were made, complete after resolved()
+        # where each name is read: the scope, the branch, and if this function (or class) had given it a value by then
+        self.reads: dict[ast.expr, tuple[Scope, Branch, bool]] = {}
+        self.attributes: Counter[str] = Counter()  # how often "x.name = ..." is in the file, for each name
         self.later: deque[tuple[Scope, ast.arguments, list[ast.AST]]] = deque()
         self.visit(tree)
         while self.later:
@@ -129,6 +138,31 @@ class Names(ast.NodeVisitor):
             if len(targets) == 1 and isinstance(name := targets.pop(), str) and name:
                 yield call.node, ".".join([name, *call.attrs]), sorted(makers, key=lambda m: (m.lineno, m.col_offset))
 
+    def text(self, expr: ast.expr) -> ast.expr:
+        """The string that a name stands for, if it can be no other. Anything else is returned as it is."""
+        if isinstance(expr, (ast.List, ast.Tuple)):
+            return type(expr)([self.text(item) for item in expr.elts], expr.ctx)
+        if expr not in self.reads:
+            return expr
+        name = _dotted(expr)
+        read_in, branch, had_value = self.reads[expr]
+        here = self._function(read_in)
+        if isinstance(expr, ast.Attribute):
+            # "self.url" is known only in the function that sets it, and if no other code in the file sets a "url"
+            scopes = [here] if self.attributes[expr.attr] == 1 else []
+        else:
+            scopes = [scope.sent_to.get(name, scope) for scope in read_in.visible()]
+        for scope in scopes:
+            if name in scope.texts:
+                values = scope.texts[name]
+                if len(values) != 1 or values[0] is None:
+                    return expr
+                value, made_in = values[0]
+                # A nested function starts with no branch, so for it the value must not be in one either.
+                sure = made_in == branch[:len(made_in)] and (had_value or scope is not here)
+                return value if sure else expr
+        return expr
+
     def _name(self, call: Call) -> str:
         """The name of a call that does not itself depend on another call."""
         targets = self._targets(call)
@@ -150,7 +184,10 @@ class Names(ast.NodeVisitor):
 
     def _here(self) -> Scope:
         """The scope that an assignment binds a name in."""
-        scope = self.scope
+        return self._function(self.scope)
+
+    @staticmethod
+    def _function(scope: Scope) -> Scope:
         while scope.kind == "comprehension" and scope.parent:
             scope = scope.parent
         return scope
@@ -170,13 +207,22 @@ class Names(ast.NodeVisitor):
     def _limit(self, calls: list[ast.Call]) -> None:
         self.limited.update(call for call in calls if call not in self.waited)
 
-    def bind(self, name: str, target: Target, same_object: bool = False) -> None:
+    def bind(self, name: str, target: Target, same_object: bool = False, text: ast.expr | None = None) -> None:
         scope = self._here()
+        self._got_value(name, text)
         if name in scope.sent_to:
             scope.sent_to[name].outside.setdefault(name, []).append(target)
         else:
             scope.bound.setdefault(name, []).append(target)
             scope.branches.setdefault(name, []).append(None if same_object else self.branch)
+
+    def _got_value(self, name: str, text: ast.expr | None) -> None:
+        here = self._here()
+        if "." in name:
+            self.attributes[name.partition(".")[2]] += 1
+        scope = here.sent_to.get(name, here)
+        # what "global" sets, it sets at a time we do not know
+        scope.texts.setdefault(name, []).append((text, self.branch) if text and scope is here else None)
 
     # calls
 
@@ -264,9 +310,14 @@ class Names(ast.NodeVisitor):
             if a.name != "*":
                 known = node.module and not node.level
                 self.bind(a.asname or a.name, f"{node.module}.{a.name}" if known else OTHER)
+            else:  # may replace every name so far
+                for name in list(self._here().texts):
+                    self._got_value(name, None)
 
     def visit_Name(self, node: ast.Name) -> None:
-        if not isinstance(node.ctx, ast.Load):
+        if isinstance(node.ctx, ast.Load):
+            self.reads[node] = (self.scope, self.branch, node.id in self._here().texts)
+        else:
             self.bind(node.id, OTHER)
 
     def visit_Assign(self, node: ast.Assign) -> None:
@@ -284,12 +335,15 @@ class Names(ast.NodeVisitor):
         # "except ImportError: redis = None" cannot be what a later call uses
         name = _dotted(target)
         if name and _is_fallback(value):
+            self._got_value(name, None)
             return
         if isinstance(target, ast.Attribute) and target.attr == "timeout" and not _is_none([value]):
             here, owner = self._here(), _dotted(target.value)
             self._limit([*self._held(here, owner), *(t.call for t in here.outside.get(owner, []) if isinstance(t, Result))])
         if name and isinstance(value, ast.Call):
             self.bind(name, Result(value))
+        elif name and _is_text(value) and (isinstance(target, ast.Name) or name.startswith("self.")):
+            self.bind(name, OTHER, text=value)
         else:
             self.visit(target)
 
@@ -301,6 +355,8 @@ class Names(ast.NodeVisitor):
     def visit_Attribute(self, node: ast.Attribute) -> None:
         self.visit(node.value)
         if isinstance(node.ctx, ast.Load):
+            if (name := _dotted(node)).startswith("self."):
+                self.reads[node] = (self.scope, self.branch, name in self._here().texts)
             return
         if name := _dotted(node):
             self.bind(name, OTHER)
@@ -400,6 +456,7 @@ class Names(ast.NodeVisitor):
             for target in ast.walk(gen.target):
                 if isinstance(target, ast.Name):
                     self.scope.bound[target.id] = [OTHER]
+                    self.scope.texts[target.id] = [None]
             for test in gen.ifs:
                 self.visit(test)
         for part in (node.key, node.value) if isinstance(node, ast.DictComp) else (node.elt,):
