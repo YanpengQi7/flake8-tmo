@@ -56,6 +56,24 @@ def test_hint_about_tests(tmp_path):
     assert "tests" not in out.stderr
 
 
+def test_hint_about_an_unknown_version(tmp_path):
+    write(tmp_path, {
+        "a.py": "import redis\nredis.Redis()\nredis.Redis(socket_timeout=5)\nredis.Redis()\n",
+        "b.py": "import sqlalchemy\nsqlalchemy.create_engine('postgresql://h/d')\n",
+    })
+    out = tmo(tmp_path, ".")
+    assert (out.returncode, out.stdout) == (0, "")
+    assert "2 more calls without a timeout, a problem only with redis below 8.0." in out.stderr
+    assert "1 more call without a timeout, a problem only with sqlalchemy below 2.1." in out.stderr
+    hints = [line.split("add ")[1].split(" if")[0] for line in out.stderr.splitlines()[1:]]
+    out = tmo(tmp_path, ".", *hints)  # what the hints say must work
+    assert reported(out) == ["a.py", "a.py", "b.py"]
+    assert out.stderr == "3 problems in 2 files.\n"
+    assert "redis" not in tmo(tmp_path, ".", "--ignore=TMO101").stderr
+    write(tmp_path, {"requirements.txt": "redis>=8\nsqlalchemy>=2.1\n"})
+    assert tmo(tmp_path, ".").stderr == "0 problems in 2 files.\n"
+
+
 def test_no_findings(tmp_path):
     write(tmp_path, {"ok.py": GOOD, "empty.py": ""})
     out = tmo(tmp_path, ".")

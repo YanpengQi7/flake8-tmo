@@ -10,6 +10,8 @@ New:
 - A rule for influxdb, the client for InfluxDB 1.x (`TMO405`).
 - `TMO501` also reports `urllib.request.urlretrieve` and `build_opener().open`, and `TMO204`
   reports the `MySQLConnectionPool` of mysql-connector.
+- The redis-py and SQLAlchemy versions are also read from `setup.py`.
+- If no project file gives a lowest version, the summary says how many calls depend on it.
 - `--format=sarif` for GitHub code scanning.
 
 Fixed:
