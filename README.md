@@ -245,8 +245,9 @@ client is a plain variable) and neither sets a timeout.
 that calls `setdefaulttimeout` gets no `TMO402`, `TMO403` and `TMO501` reports.
 
 `socket.create_connection` is not reported if `settimeout()` follows in the same function,
-or if it only checks that a port is open, as in `create_connection(address).close()`:
-connecting alone does end, after about two minutes on Linux.
+before the first `recv()`, or if it only checks that a port is open, as in
+`create_connection(address).close()`: connecting alone does end, after about two minutes
+on Linux.
 
 A `Sentinel` uses `sentinel_kwargs`, when you pass it, to look up the master. So
 `Sentinel(hosts, socket_timeout=1, sentinel_kwargs={"password": p})` is reported:

@@ -3,6 +3,18 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
+## Unreleased
+
+Fixed:
+
+- `settimeout()`, or a `timeout` attribute that is set afterwards, also hid other calls
+  whose result had the same name, for example in another branch, or before the name got a
+  new value. Now it counts only for the client that the name holds at that line.
+- It also hid a call if it came too late: after `recv()`, or after `request()` or
+  `connect()` of an `HTTPConnection`, which has made its socket by then.
+- SQLAlchemy with PyMySQL or asyncmy and `read_default_file` is reported again. These
+  drivers read other settings from the file, but not `read_timeout`.
+
 ## 0.5.0 (December 31, 2026)
 
 New:

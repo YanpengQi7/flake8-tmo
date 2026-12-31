@@ -8,6 +8,11 @@ from dataclasses import dataclass, field
 
 OTHER = ""  # bound to something that is not an import we can name
 
+# After these a new timeout is too late: a socket has waited already, and an HTTPConnection has made its socket.
+WAITS = frozenset(
+    "recv recv_into recvfrom recvfrom_into recvmsg recvmsg_into connect request endheaders getresponse".split()
+)
+
 
 @dataclass(eq=False)
 class Result:
@@ -16,6 +21,7 @@ class Result:
 
 
 Target = str | Result
+Branch = tuple[tuple[ast.AST, int], ...]  # the "if", "for" and so on around some code, and which part of each it is in
 
 
 @dataclass(eq=False)
@@ -23,6 +29,8 @@ class Scope:
     kind: str  # "module", "function", "class" or "comprehension"
     parent: Scope | None = None
     bound: dict[str, list[Target]] = field(default_factory=dict)
+    # the branch that made each of these bindings, or None if the name still holds the same object
+    branches: dict[str, list[Branch | None]] = field(default_factory=dict)
     # rebound through "global" or "nonlocal", so we cannot know when
     outside: dict[str, list[Target]] = field(default_factory=dict)
     # names that a "global" or "nonlocal" statement sends to another scope
@@ -82,6 +90,8 @@ class Names(ast.NodeVisitor):
     def __init__(self, tree: ast.AST) -> None:
         self.scope = self.module = Scope("module")
         self.calls: list[Call] = []
+        self.branch: Branch = ()
+        self.waited: set[ast.Call] = set()  # may have waited for the server by now
         self.limited: set[ast.Call] = set()  # got a timeout after they were made, complete after resolved()
         self.later: deque[tuple[Scope, ast.arguments, list[ast.AST]]] = deque()
         self.visit(tree)
@@ -105,7 +115,8 @@ class Names(ast.NodeVisitor):
             targets = self._targets(call)
             makers = [t.call for t in targets if isinstance(t, Result)]
             if call.attrs == ("settimeout",) and not _is_none(call.node.args):
-                self.limited.update(makers)
+                # visit_Call did this for the bindings in the same function
+                self.limited.update(m for m in makers if not any(isinstance(t, Result) and t.call is m for t in call.before))
             if makers and len(makers) == len(targets):
                 targets = {self._name(made_by[m]) if m in made_by else OTHER for m in makers}
             if len(targets) == 1 and isinstance(name := targets.pop(), str) and name:
@@ -137,12 +148,28 @@ class Names(ast.NodeVisitor):
             scope = scope.parent
         return scope
 
-    def bind(self, name: str, target: Target) -> None:
+    def _held(self, scope: Scope, name: str) -> list[ast.Call]:
+        """The calls that may have made what *name* holds now: not replaced since, and not made in another branch."""
+        out = []
+        for target, branch in zip(reversed(scope.bound.get(name, [])), reversed(scope.branches.get(name, []))):
+            if branch is None or any(a is b and i != j for (a, i), (b, j) in zip(branch, self.branch)):
+                continue
+            if isinstance(target, Result):
+                out.append(target.call)
+            if branch == self.branch[:len(branch)]:
+                break
+        return out
+
+    def _limit(self, calls: list[ast.Call]) -> None:
+        self.limited.update(call for call in calls if call not in self.waited)
+
+    def bind(self, name: str, target: Target, same_object: bool = False) -> None:
         scope = self._here()
         if name in scope.sent_to:
             scope.sent_to[name].outside.setdefault(name, []).append(target)
         else:
             scope.bound.setdefault(name, []).append(target)
+            scope.branches.setdefault(name, []).append(None if same_object else self.branch)
 
     # calls
 
@@ -162,6 +189,7 @@ class Names(ast.NodeVisitor):
         if len(attrs) > 1 and (dotted := f"{func.id}.{attrs[0]}") in here.bound:
             before = tuple(here.bound[dotted])
             self.calls.append(Call(node, dotted, tuple(attrs[1:]), self.scope, here, before))
+            self._used(node, attrs[1:], self._held(here, dotted))
             return
         owner = None
         for scope in self.scope.visible():
@@ -174,6 +202,48 @@ class Names(ast.NodeVisitor):
                 break
         before = tuple(owner.bound[func.id]) if owner else ()
         self.calls.append(Call(node, func.id, tuple(attrs), self.scope, owner, before))
+        if owner and attrs:
+            self._used(node, attrs, self._held(owner, func.id))
+
+    def _used(self, node: ast.Call, attrs: list[str], made: list[ast.Call]) -> None:
+        if attrs[0] in WAITS:
+            self.waited.update(made)
+        elif attrs == ["settimeout"] and not _is_none(node.args):
+            self._limit(made)
+
+    # branches
+
+    def _visit_in(self, node: ast.AST, part: int, body: list) -> None:
+        outer, self.branch = self.branch, (*self.branch, (node, part))
+        for child in body:
+            self.visit(child)
+        self.branch = outer
+
+    def visit_If(self, node: ast.If) -> None:
+        self.visit(node.test)
+        self._visit_in(node, 0, node.body)
+        self._visit_in(node, 1, node.orelse)
+
+    def visit_While(self, node: ast.While) -> None:
+        self.visit(node.test)
+        self._visit_in(node, 0, node.body)
+        for child in node.orelse:
+            self.visit(child)
+
+    def visit_Try(self, node: ast.Try) -> None:
+        self._visit_in(node, 0, node.body)
+        for handler in node.handlers:  # not another part of the "try": the body has run up to the exception
+            self._visit_in(handler, 0, [handler])
+        self._visit_in(node, 0, node.orelse)
+        for child in node.finalbody:
+            self.visit(child)
+
+    visit_TryStar = visit_Try
+
+    def visit_Match(self, node: ast.Match) -> None:
+        self.visit(node.subject)
+        for part, case in enumerate(node.cases):
+            self._visit_in(node, part, [case])
 
     # things that bind a name
 
@@ -209,8 +279,8 @@ class Names(ast.NodeVisitor):
         if name and _is_none([value]):
             return
         if isinstance(target, ast.Attribute) and target.attr == "timeout" and not _is_none([value]):
-            made = self._here().all(_dotted(target.value))
-            self.limited.update(t.call for t in made if isinstance(t, Result))
+            here, owner = self._here(), _dotted(target.value)
+            self._limit([*self._held(here, owner), *(t.call for t in here.outside.get(owner, []) if isinstance(t, Result))])
         if name and isinstance(value, ast.Call):
             self.bind(name, Result(value))
         else:
@@ -230,7 +300,7 @@ class Names(ast.NodeVisitor):
         # after "ftp.timeout = 5" we no longer know what ftp.connect() does
         owner = _dotted(node.value) if node.attr != "addheaders" else ""  # only the headers of an urllib opener
         if owner and any(isinstance(target, Result) for target in self._here().all(owner)):
-            self.bind(owner, OTHER)
+            self.bind(owner, OTHER, same_object=True)
 
     def visit_NamedExpr(self, node: ast.NamedExpr) -> None:
         self.visit(node.value)
@@ -241,7 +311,9 @@ class Names(ast.NodeVisitor):
         self.visit(node.target)
 
     def visit_For(self, node: ast.For | ast.AsyncFor) -> None:
-        for child in (node.iter, node.target, *node.body, *node.orelse):
+        self.visit(node.iter)
+        self._visit_in(node, 0, [node.target, *node.body])
+        for child in node.orelse:
             self.visit(child)
 
     visit_AsyncFor = visit_For
