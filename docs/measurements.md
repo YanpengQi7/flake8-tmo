@@ -152,7 +152,7 @@ Python 3.13 on Linux (x86-64), December 31, 2026, with `LIMIT=180 python run_sil
 So sockets, `HTTPConnection` and `Http` are not reported when the timeout is set after the
 call, and neither is a `create_connection` whose socket is never read.
 
-## Measured after 0.5.1
+## Measured for 0.6.0
 
 Python 3.13 on Linux (x86-64), December 31, 2026, with `run_silent.py` and a silent server.
 "Blocked" is after 65 s, or after 280 s where it says so.

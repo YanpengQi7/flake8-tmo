@@ -1,8 +1,8 @@
 # Scan of 32 projects
 
-Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.5.1 and Python 3.14.
+Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.6.0 and Python 3.14.
 
-**25 of 32 projects have a report, 98 reports in all.** A report says that a call has no timeout. It does not say
+**25 of 32 projects have a report, 108 reports in all.** A report says that a call has no timeout. It does not say
 that the call hangs in practice, and most of these were not tried.
 
 Directories with these names were skipped: tests, test, examples, example, docs, testing, scripts, benchmarks, benchmark, cookbook.
@@ -15,19 +15,19 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 | mlflow/mlflow | [`e9e44f4`](https://github.com/mlflow/mlflow/tree/e9e44f4835e3f648354723cfba41d34cd21af862) | 4 |
 | dagster-io/dagster | [`0706cc7`](https://github.com/dagster-io/dagster/tree/0706cc7f933f825ea3f66187156b1164620a7df9) | 8 |
 | PrefectHQ/prefect | [`8bf3b60`](https://github.com/PrefectHQ/prefect/tree/8bf3b6013874753e0f6ec2883747a64369e9259b) | 4 |
-| langgenius/dify | [`071b28f`](https://github.com/langgenius/dify/tree/071b28f2961ea101a2d2f62433d8ff035bca0546) | 5 |
+| langgenius/dify | [`071b28f`](https://github.com/langgenius/dify/tree/071b28f2961ea101a2d2f62433d8ff035bca0546) | 8 |
 | open-webui/open-webui | [`8f8ff29`](https://github.com/open-webui/open-webui/tree/8f8ff29b4c6e869049ccc915b2d73ab5ff3f03d4) | 3 |
 | BerriAI/litellm | [`3eab5fe`](https://github.com/BerriAI/litellm/tree/3eab5fea2911a63d251f7d9a59fdee2661df22b0) | 0 |
-| ray-project/ray | [`7c61b66`](https://github.com/ray-project/ray/tree/7c61b6667574f3d017d5d6fb17ed84183253af35) | 7 |
+| ray-project/ray | [`7c61b66`](https://github.com/ray-project/ray/tree/7c61b6667574f3d017d5d6fb17ed84183253af35) | 8 |
 | run-llama/llama_index | [`84453fa`](https://github.com/run-llama/llama_index/tree/84453fa82764fb8053e4ab9e32d68be486f1230d) | 6 |
 | langchain-ai/langchain | [`a561b67`](https://github.com/langchain-ai/langchain/tree/a561b67a812d4c5d4fb6fc2a108e7da8d6a1c68e) | 0 |
 | langchain-ai/langgraph | [`5069018`](https://github.com/langchain-ai/langgraph/tree/5069018864d5f07dd862dce5deceed63de5523da) | 2 |
 | mem0ai/mem0 | [`01e7109`](https://github.com/mem0ai/mem0/tree/01e71093f862b7a76d83384433f7be3a955da06e) | 0 |
 | celery/kombu | [`93f1a75`](https://github.com/celery/kombu/tree/93f1a752d7d50ea26e850473edd560479a3fdfb9) | 6 |
 | celery/celery | [`a81ddb8`](https://github.com/celery/celery/tree/a81ddb86eb84ee395cc776ee18caa4b226ffcfc5) | 1 |
-| home-assistant/core | [`373c94d`](https://github.com/home-assistant/core/tree/373c94d9fb359549ceb48682f9a2d7804762b8bc) | 1 |
-| saltstack/salt | [`e25996f`](https://github.com/saltstack/salt/tree/e25996f4fcc9b9639e6f518d04921b687a4d336e) | 13 (not every file could be checked) |
-| ansible-collections/community.general | [`8427b62`](https://github.com/ansible-collections/community.general/tree/8427b628b71fea72c784b67b42d3056aefa4d4bc) | 2 |
+| home-assistant/core | [`373c94d`](https://github.com/home-assistant/core/tree/373c94d9fb359549ceb48682f9a2d7804762b8bc) | 3 |
+| saltstack/salt | [`e25996f`](https://github.com/saltstack/salt/tree/e25996f4fcc9b9639e6f518d04921b687a4d336e) | 14 (not every file could be checked) |
+| ansible-collections/community.general | [`8427b62`](https://github.com/ansible-collections/community.general/tree/8427b628b71fea72c784b67b42d3056aefa4d4bc) | 5 |
 | frappe/frappe | [`a2ee06c`](https://github.com/frappe/frappe/tree/a2ee06c498faeb71cebcb1ffd16c7b6ca69cd9a5) | 1 |
 | netbox-community/netbox | [`d0ccb7f`](https://github.com/netbox-community/netbox/tree/d0ccb7fe26ce1ce9397ea8c2a02857287a751dd1) | 0 |
 | paperless-ngx/paperless-ngx | [`63f3258`](https://github.com/paperless-ngx/paperless-ngx/tree/63f3258b67a5eaebe405d8bbefd3f1ecdda133d5) | 1 |
@@ -89,7 +89,10 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 - [`api/providers/vdb/vdb-analyticdb/src/dify_vdb_analyticdb/analyticdb_vector_sql.py:78`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-analyticdb/src/dify_vdb_analyticdb/analyticdb_vector_sql.py#L78) TMO202 psycopg2.pool.SimpleConnectionPool without connect_timeout can block forever while connecting
 - [`api/providers/vdb/vdb-analyticdb/src/dify_vdb_analyticdb/analyticdb_vector_sql.py:101`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-analyticdb/src/dify_vdb_analyticdb/analyticdb_vector_sql.py#L101) TMO202 psycopg2.connect without connect_timeout can block forever while connecting
 - [`api/providers/vdb/vdb-opengauss/src/dify_vdb_opengauss/opengauss.py:115`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-opengauss/src/dify_vdb_opengauss/opengauss.py#L115) TMO202 psycopg2.pool.SimpleConnectionPool without connect_timeout can block forever while connecting
+- [`api/providers/vdb/vdb-pgvecto-rs/src/dify_vdb_pgvecto_rs/pgvecto_rs.py:57`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-pgvecto-rs/src/dify_vdb_pgvecto_rs/pgvecto_rs.py#L57) TMO205 sqlalchemy.create_engine: psycopg2 without connect_timeout can block forever while connecting
 - [`api/providers/vdb/vdb-pgvector/src/dify_vdb_pgvector/pgvector.py:91`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-pgvector/src/dify_vdb_pgvector/pgvector.py#L91) TMO202 psycopg2.pool.SimpleConnectionPool without connect_timeout can block forever while connecting
+- [`api/providers/vdb/vdb-relyt/src/dify_vdb_relyt/relyt_vector.py:63`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-relyt/src/dify_vdb_relyt/relyt_vector.py#L63) TMO205 sqlalchemy.create_engine: psycopg2 without connect_timeout can block forever while connecting
+- [`api/providers/vdb/vdb-tidb-vector/src/dify_vdb_tidb_vector/tidb_vector.py:85`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-tidb-vector/src/dify_vdb_tidb_vector/tidb_vector.py#L85) TMO205 sqlalchemy.create_engine: PyMySQL without read_timeout can block forever
 - [`api/providers/vdb/vdb-vastbase/src/dify_vdb_vastbase/vastbase_vector.py:98`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-vastbase/src/dify_vdb_vastbase/vastbase_vector.py#L98) TMO202 psycopg2.pool.SimpleConnectionPool without connect_timeout can block forever while connecting
 
 ## open-webui/open-webui
@@ -105,6 +108,7 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 - [`python/ray/autoscaler/_private/gcp/config.py:268`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/config.py#L268) TMO403 httplib2.Http without timeout: requests can block forever
 - [`python/ray/autoscaler/_private/gcp/node.py:339`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/node.py#L339) TMO403 httplib2.Http without timeout: requests can block forever
 - [`python/ray/autoscaler/_private/gcp/node.py:641`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/autoscaler/_private/gcp/node.py#L641) TMO403 httplib2.Http without timeout: requests can block forever
+- [`python/ray/serve/_private/broker.py:234`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/serve/_private/broker.py#L234) TMO101 redis.Redis without socket_timeout can block forever (redis-py < 8)
 - [`python/ray/util/check_open_ports.py:63`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/util/check_open_ports.py#L63) TMO501 urllib.request.urlopen without timeout can block forever
 - [`release/nightly_tests/stress_tests/test_state_api_with_other_tests.py:51`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/release/nightly_tests/stress_tests/test_state_api_with_other_tests.py#L51) TMO501 urllib.request.urlretrieve has no timeout argument and can block forever
 
@@ -137,6 +141,8 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 
 ## home-assistant/core
 
+- [`homeassistant/components/rtorrent/sensor.py:108`](https://github.com/home-assistant/core/blob/373c94d9fb359549ceb48682f9a2d7804762b8bc/homeassistant/components/rtorrent/sensor.py#L108) TMO501 xmlrpc.client.ServerProxy has no timeout argument and can block forever
+- [`homeassistant/components/supervisord/sensor.py:40`](https://github.com/home-assistant/core/blob/373c94d9fb359549ceb48682f9a2d7804762b8bc/homeassistant/components/supervisord/sensor.py#L40) TMO501 xmlrpc.client.ServerProxy has no timeout argument and can block forever
 - [`homeassistant/components/xiaomi/camera.py:109`](https://github.com/home-assistant/core/blob/373c94d9fb359549ceb48682f9a2d7804762b8bc/homeassistant/components/xiaomi/camera.py#L109) TMO501 ftplib.FTP without timeout can block forever
 
 ## saltstack/salt
@@ -151,6 +157,7 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 - [`salt/returners/postgres.py:230`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/returners/postgres.py#L230) TMO202 psycopg2.connect without connect_timeout can block forever while connecting
 - [`salt/returners/postgres_local_cache.py:175`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/returners/postgres_local_cache.py#L175) TMO202 psycopg2.connect without connect_timeout can block forever while connecting
 - [`salt/runners/manage.py:806`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/runners/manage.py#L806) TMO501 urllib.request.urlopen without timeout can block forever
+- [`salt/tops/cobbler.py:47`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/tops/cobbler.py#L47) TMO501 xmlrpc.client.Server has no timeout argument and can block forever
 - [`salt/utils/http.py:558`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/http.py#L558) TMO501 urllib.request.build_opener.open without timeout can block forever
 - [`salt/utils/smtp.py:101`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/smtp.py#L101) TMO501 smtplib.SMTP without timeout can block forever
 - [`salt/utils/virt.py:35`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/virt.py#L35) TMO501 urllib.request.urlopen without timeout can block forever
@@ -158,7 +165,10 @@ Directories with these names were skipped: tests, test, examples, example, docs,
 ## ansible-collections/community.general
 
 - [`plugins/callback/mail.py:126`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/callback/mail.py#L126) TMO501 smtplib.SMTP without timeout can block forever
+- [`plugins/inventory/cobbler.py:285`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/inventory/cobbler.py#L285) TMO501 xmlrpc.client.Server has no timeout argument and can block forever
 - [`plugins/inventory/xen_orchestra.py:158`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/inventory/xen_orchestra.py#L158) TMO404 websocket.create_connection without timeout can block forever
+- [`plugins/modules/cobbler_sync.py:115`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/modules/cobbler_sync.py#L115) TMO501 xmlrpc.client.ServerProxy has no timeout argument and can block forever
+- [`plugins/modules/cobbler_system.py:236`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/modules/cobbler_system.py#L236) TMO501 xmlrpc.client.ServerProxy has no timeout argument and can block forever
 
 ## frappe/frappe
 

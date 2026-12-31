@@ -136,3 +136,22 @@ Version 0.5.1 makes the same 98 reports as 0.5.0.
 | saltstack/salt | [`salt/utils/http.py:558`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/utils/http.py#L558) | TMO501 | product | right | the `urllib2` backend; the file uses its timeout settings only for the tornado backend |
 | crewAIInc/crewAI | [`lib/crewai-tools/src/crewai_tools/tools/arxiv_paper_tool/arxiv_paper_tool.py:190`](https://github.com/crewAIInc/crewAI/blob/7122963e4f05905a6c9581f8669830f362b4c5a6/lib/crewai-tools/src/crewai_tools/tools/arxiv_paper_tool/arxiv_paper_tool.py#L190) | TMO501 | product | right | download of a PDF; errors are handled, a hang is not |
 | vllm-project/vllm | [`setup.py:1107`](https://github.com/vllm-project/vllm/blob/f3068dd7bc7eb2628c27b719caae32db0ee792d3/setup.py#L1107) | TMO501 | script | right | `setup.py` downloads a wheel |
+
+## New in version 0.6.0
+
+Version 0.6.0 also follows URLs in variables, reports `xmlrpc.client.ServerProxy`, and reads
+`redis = cast(Any, None)` like `redis = None`. That adds 10 reports, read in the same way by
+Claude on December 31, 2026. 9 are right, and one is right only with redis-py below 8.
+
+| Project | Place | Code | Kind | Verdict | Reason |
+|---|---|---|---|---|---|
+| langgenius/dify | [`api/providers/vdb/vdb-pgvecto-rs/src/dify_vdb_pgvecto_rs/pgvecto_rs.py:57`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-pgvecto-rs/src/dify_vdb_pgvecto_rs/pgvecto_rs.py#L57) | TMO205 | product | right | the URL is in `self._url`, set just above, without a timeout |
+| langgenius/dify | [`api/providers/vdb/vdb-relyt/src/dify_vdb_relyt/relyt_vector.py:63`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-relyt/src/dify_vdb_relyt/relyt_vector.py#L63) | TMO205 | product | right | the same |
+| langgenius/dify | [`api/providers/vdb/vdb-tidb-vector/src/dify_vdb_tidb_vector/tidb_vector.py:85`](https://github.com/langgenius/dify/blob/071b28f2961ea101a2d2f62433d8ff035bca0546/api/providers/vdb/vdb-tidb-vector/src/dify_vdb_tidb_vector/tidb_vector.py#L85) | TMO205 | product | right | the same, with PyMySQL; the options in the URL are not timeouts |
+| ray-project/ray | [`python/ray/serve/_private/broker.py:234`](https://github.com/ray-project/ray/blob/7c61b6667574f3d017d5d6fb17ed84183253af35/python/ray/serve/_private/broker.py#L234) | TMO101 | product | right only with redis-py below 8 | Redis over a Unix socket; the project pins redis 4.5.4 in its compiled requirements |
+| home-assistant/core | [`homeassistant/components/rtorrent/sensor.py:108`](https://github.com/home-assistant/core/blob/373c94d9fb359549ceb48682f9a2d7804762b8bc/homeassistant/components/rtorrent/sensor.py#L108) | TMO501 | product | right | no transport with a timeout, and nothing in the integration limits it |
+| home-assistant/core | [`homeassistant/components/supervisord/sensor.py:40`](https://github.com/home-assistant/core/blob/373c94d9fb359549ceb48682f9a2d7804762b8bc/homeassistant/components/supervisord/sensor.py#L40) | TMO501 | product | right | the same |
+| saltstack/salt | [`salt/tops/cobbler.py:47`](https://github.com/saltstack/salt/blob/e25996f4fcc9b9639e6f518d04921b687a4d336e/salt/tops/cobbler.py#L47) | TMO501 | product | right | asks a Cobbler server; errors are handled, a hang is not |
+| ansible-collections/community.general | [`plugins/inventory/cobbler.py:285`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/inventory/cobbler.py#L285) | TMO501 | product | right | used if `connection_timeout` is not set |
+| ansible-collections/community.general | [`plugins/modules/cobbler_sync.py:115`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/modules/cobbler_sync.py#L115) | TMO501 | product | right | no transport with a timeout; errors are handled, a hang is not |
+| ansible-collections/community.general | [`plugins/modules/cobbler_system.py:236`](https://github.com/ansible-collections/community.general/blob/8427b628b71fea72c784b67b42d3056aefa4d4bc/plugins/modules/cobbler_system.py#L236) | TMO501 | product | right | the same |
