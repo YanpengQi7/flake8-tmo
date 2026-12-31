@@ -3,7 +3,7 @@
 ```console
 flake8-tmo .                                # this directory
 flake8-tmo src scripts/job.py               # some files and directories
-flake8-tmo . --exclude=tests,'*_pb2.py'     # skip by name or path
+flake8-tmo . --exclude="tests,*_pb2.py"     # skip by name or path
 flake8-tmo . --extend-select=TMO902         # also report an optional code
 flake8-tmo . --ignore=TMO501                # leave a code out
 flake8-tmo . --min-versions=redis=7.4       # set the redis-py version yourself
@@ -15,7 +15,7 @@ flake8-tmo . --min-versions=redis=7.4       # set the redis-py version yourself
 - flake8 settings do not apply here. It has its own, see below.
 - Tests are checked too. In [the 32 scanned projects](real-projects.md), 210 of the 318 reports of a run
   without `--exclude` were in tests. To leave them out, use
-  `--exclude='tests,test,test_*.py,*_test.py,conftest.py'`.
+  `--exclude="tests,test,test_*.py,*_test.py,conftest.py"`.
 - Findings go to stdout, the summary and errors to stderr.
 
 | Exit code | Meaning |

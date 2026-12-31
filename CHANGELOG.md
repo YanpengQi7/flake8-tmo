@@ -9,6 +9,13 @@ Fixed:
 
 - The lowest version is now also found in a `requirements.txt` in UTF-16 or with a byte order
   mark. `pip freeze > requirements.txt` in the PowerShell that comes with Windows writes UTF-16.
+- On Windows, `exclude` accepts backslashes (`src\gen`) and ignores upper and lower case, as in
+  flake8. Before, `src\gen` excluded nothing, and so did `src/gen` if the directory to check was
+  given as `c:\...` and the current one is `C:\...`.
+- On Windows, `--format=github` writes paths that GitHub can find: with slashes, and names such
+  as `café.py` in UTF-8. `--format=sarif` writes a valid address for a file outside the current directory.
+- On Windows, closing the output early, as in `flake8-tmo . | head`, no longer shows a traceback.
+- The hint about tests now has double quotes. With single quotes, cmd.exe on Windows skipped only some of them.
 
 Docs:
 

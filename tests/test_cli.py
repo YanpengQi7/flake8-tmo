@@ -1,6 +1,7 @@
 """Run the flake8-tmo command the way a user does."""
 import json
 import os
+import re
 import subprocess
 import sys
 import sysconfig
@@ -33,7 +34,7 @@ def write(root, files):
 
 
 def reported(out):
-    return [line.split(":")[0].replace(os.sep, "/") for line in out.stdout.splitlines()]
+    return [re.split(r":\d", line)[0].replace(os.sep, "/") for line in out.stdout.splitlines()]
 
 
 # what it prints and returns
@@ -50,7 +51,9 @@ def test_hint_about_tests(tmp_path):
     write(tmp_path, {"a.py": BAD, "tests/b.py": BAD, "pkg/test_c.py": BAD, "pkg/latest.py": BAD})
     out = tmo(tmp_path, ".")
     assert "4 problems in 4 files.\n2 of them in tests: " in out.stderr
-    exclude = out.stderr.split("add ")[1].split(" to skip")[0].replace("'", "")
+    exclude = out.stderr.split("add ")[1].split(" to skip")[0]
+    assert "'" not in exclude  # cmd.exe on Windows would keep them, and the option would then skip nothing
+    exclude = exclude.replace('"', "")
     out = tmo(tmp_path, ".", exclude)  # what the hint says must work
     assert reported(out) == ["a.py", "pkg/latest.py"]
     assert "tests" not in out.stderr
@@ -165,15 +168,16 @@ def test_bad_option(tmp_path, args):
     assert tmo(tmp_path, ".", *args).returncode == 2
 
 
-@pytest.mark.skipif(os.name == "nt", reason="needs a POSIX shell")
 def test_closed_output_is_not_a_crash(tmp_path):
     write(tmp_path, {"a.py": "import psycopg2\n" + "psycopg2.connect()\n" * 5000})
-    out = subprocess.run(
-        f'"{sys.executable}" -m flake8_tmo . | head -n 1', shell=True,
-        cwd=tmp_path, capture_output=True, text=True,
+    tmo = subprocess.Popen(
+        [sys.executable, "-m", "flake8_tmo", "."], cwd=tmp_path, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
     )
-    assert BAD_LINE in out.stdout
-    assert "Traceback" not in out.stderr and "Exception ignored" not in out.stderr
+    assert BAD_LINE in tmo.stdout.readline()
+    tmo.stdout.close()  # like "| head -n 1"
+    errors = tmo.stderr.read()
+    assert tmo.wait(60) == 2
+    assert "Traceback" not in errors and "Exception ignored" not in errors
 
 
 # which files it looks at
@@ -206,6 +210,15 @@ def test_exclude(tmp_path, args, expected):
     })
     assert sorted(reported(tmo(tmp_path, ".", *args))) == expected
     assert sorted(reported(tmo(tmp_path, tmp_path, *args))) == [str(tmp_path / e).replace(os.sep, "/") for e in expected]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="elsewhere a backslash and another case are another name")
+@pytest.mark.parametrize("args", [["--exclude=src\\gen,TESTS"], ["--exclude=SRC/Gen/,.\\tests"], ["--exclude=src\\*\\b.py,Tests\\"]])
+def test_exclude_on_windows(tmp_path, args):
+    write(tmp_path, {"tests/a.py": BAD, "src/gen/b.py": BAD, "src/c.py": BAD})
+    assert reported(tmo(tmp_path, ".", *args)) == ["src/c.py"]
+    other = str(tmp_path)[0].swapcase() + str(tmp_path)[1:]  # c: and C: are the same drive
+    assert [path[3:] for path in reported(tmo(tmp_path, other, *args))] == [str(tmp_path / "src/c.py")[3:].replace(os.sep, "/")]
 
 
 def test_a_file_named_twice_is_reported_once(tmp_path):
@@ -306,6 +319,20 @@ def test_github_annotations(tmp_path):
     assert first == "::error file=a%2Cb%3Ac%25.py,line=2,col=1,title=TMO202::a,b:c%25.py" + BAD_LINE
     assert second.startswith("::error file=broken.py,line=1,title=cannot check::broken.py:1: error: cannot parse")
     assert out.returncode == 2
+
+
+def test_github_annotations_in_any_language(tmp_path):
+    write(tmp_path, {"src/caf\u00e9 \u4e2d.py": BAD})
+    env = {**os.environ, "PYTHONIOENCODING": "cp1252:strict"}  # like a pipe on Windows
+    out = tmo(tmp_path, ".", "--format=github", env=env)
+    assert out.stdout.startswith("::error file=src/caf\u00e9 \u4e2d.py,line=2,")
+
+
+def test_sarif_outside_the_current_directory(tmp_path):
+    write(tmp_path, {"here/a.py": GOOD, "there/a b.py": BAD})
+    out = tmo(tmp_path / "here", tmp_path / "there", "--format=sarif")
+    uri = json.loads(out.stdout)["runs"][0]["results"][0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"]
+    assert uri == (tmp_path / "there/a b.py").as_uri().removeprefix("" if os.name == "nt" else "file://")
 
 
 # [tool.flake8-tmo] in pyproject.toml
