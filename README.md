@@ -287,6 +287,8 @@ redis-py 8.0 added a 5 second default timeout. `TMO101` reads the lowest version
 your project allows from these files, next to the code or in a parent directory:
 
 - `pyproject.toml` (standard and Poetry tables), `setup.cfg`, `Pipfile`
+- `setup.py` (0.5.0), if `install_requires` or `extras_require` is written out there. The
+  file is not run
 - `requirements*.txt` and `requirements/*.txt`, with the files they include by `-r`
 - `uv.lock` and `poetry.lock`, if the files above set no limit
 
@@ -294,7 +296,8 @@ What the project always installs goes first. Extras, development groups and
 requirements files count only if the required dependencies set no limit.
 
 With only an upper limit, such as `redis<8`, it uses the newest version that
-fits. With no limit at all it stays quiet. You can also set the version, with
+fits. With no limit at all it reports nothing, but from 0.5.0 on the summary of the
+command says how many calls depend on the version. You can also set the version, with
 `--min-versions=redis=7.4` in the command or in the flake8 configuration:
 
 ```ini

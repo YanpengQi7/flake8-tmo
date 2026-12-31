@@ -56,6 +56,10 @@ settings can also be in pyproject.toml:
 CONFIG_KEYS = ("exclude", "ignore", "extend-select", "min-versions")
 
 
+# Calls that are a problem only below this version: the code, the version, and an older one as an example
+OLD_VERSIONS = {"redis": ("TMO101", "8.0", "7.4"), "sqlalchemy": ("TMO205", "2.1", "2.0")}
+
+
 def _split(values: list[str]) -> list[str]:
     return [part.strip() for value in values for part in value.split(",") if part.strip()]
 
@@ -346,9 +350,13 @@ def run(argv: list[str] | None = None) -> int:
     failures = _Failures(options.format)
     found: list[dict[str, Any]] = []
     checked = unknown = 0
+    no_version = dict.fromkeys(OLD_VERSIONS, 0)
     for path in _files(options.paths, exclude, failures):
         def lowest(package: str, path: str = path) -> tuple[int, ...] | None:
-            return versions.get(package) or for_file(path, package)
+            found = versions.get(package) or for_file(path, package)
+            if found is None:
+                no_version[package] += 1  # asked only for a call that an old version would block in
+            return found
 
         try:
             findings = check_source(Path(path).read_bytes(), lowest)
@@ -387,6 +395,13 @@ def run(argv: list[str] | None = None) -> int:
             f"{_plural(unknown, 'more call')} with a URL that is not a literal: "
             "add --extend-select=TMO902 to see them."
         )
+    for package, count in no_version.items():
+        code, fixed, old = OLD_VERSIONS[package]
+        if count and code in codes:
+            say.append(
+                f"{_plural(count, 'more call')} without a timeout, a problem only with {package} below {fixed}. "
+                f"No project file gives a lowest version: add --min-versions={package}={old} if you use an old one."
+            )
     if failures.found:
         say.append(f"{_plural(len(failures.found), 'error')}: not everything was checked.")
     print("\n".join(say), file=sys.stderr)

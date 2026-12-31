@@ -1,10 +1,12 @@
 """Find which library versions a project allows, from files next to the code."""
 from __future__ import annotations
 
+import ast
 import configparser
 import re
 import sys
 import tomllib
+import warnings
 from collections.abc import Iterable, Iterator
 from functools import lru_cache
 from pathlib import Path
@@ -86,6 +88,27 @@ def _setup_cfg(path: Path, section: str) -> Iterator[str]:
         yield from value.splitlines() if "\n" in value else value.split(";")
 
 
+def _setup_py(path: Path, argument: str) -> Iterator[str]:
+    """The strings in setup(install_requires=[...]), or in a variable given there. The file is not run."""
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # such as an invalid escape in a string
+            tree = ast.parse(_read(path))
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return
+    variables = {
+        target.id: node.value
+        for node in tree.body if isinstance(node, ast.Assign) for target in node.targets if isinstance(target, ast.Name)
+    }
+    for node in ast.walk(tree):
+        if isinstance(node, ast.keyword) and node.arg == argument:
+            value = variables.get(node.value.id) if isinstance(node.value, ast.Name) else node.value
+            if isinstance(value, (ast.List, ast.Tuple, ast.Dict, ast.Constant)):
+                for part in ast.walk(value):
+                    if isinstance(part, ast.Constant) and isinstance(part.value, str):
+                        yield from part.value.splitlines()
+
+
 def _poetry(table: dict) -> Iterator[Declared]:
     """Poetry and Pipfile style: name = "^5.0" or name = {version = "^5.0"}."""
     for name, value in table.items():
@@ -110,6 +133,7 @@ def _required(root: Path) -> Iterator[Declared]:
     yield from _poetry(_table(data, "tool", "poetry", "dependencies"))
     yield from _poetry(_table(_toml(root / "Pipfile"), "packages"))
     yield from _parse(_setup_cfg(root / "setup.cfg", "options"))
+    yield from _parse(_setup_py(root / "setup.py", "install_requires"))
 
 
 def _optional(root: Path) -> Iterator[Declared]:
@@ -124,6 +148,7 @@ def _optional(root: Path) -> Iterator[Declared]:
         yield from _poetry(_table(group, "dependencies"))
     yield from _poetry(_table(_toml(root / "Pipfile"), "dev-packages"))
     yield from _parse(_setup_cfg(root / "setup.cfg", "options.extras_require"))
+    yield from _parse(_setup_py(root / "setup.py", "extras_require"))
     seen: set[Path] = set()
     for pattern in REQUIREMENTS:
         for path in sorted(root.glob(pattern)):
