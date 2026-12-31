@@ -120,6 +120,9 @@ BAD = [
  ("import sqlalchemy as sa\nsa.create_engine(settings.DATABASE_URL)", "TMO902"),
  ("import sqlalchemy as sa\nsa.create_engine(URL, connect_args={'sslmode': 'require'})", "TMO902"),
  ("import sqlalchemy as sa\nsa.create_engine(f'{scheme}://h/d')", "TMO902"),
+ # the call of the proxy itself, as in the tests of CPython, does not make a second one
+ ("import xmlrpc.client\np = xmlrpc.client.ServerProxy(url)\np('close')()\np('transport')", "TMO501"),
+ ("import xmlrpc.client\ndef f():\n    with xmlrpc.client.ServerProxy(url) as p: p('transport').close()", "TMO501"),
  # f-strings, where the text around the values is enough to tell
  ("import sqlalchemy as sa\nsa.create_engine(f'postgresql+psycopg2://{u}:{p}@{h}:{port}/{db}')", "TMO205"),
  ("import sqlalchemy as sa\nsa.create_engine(f'postgresql+psycopg2://{u}:{p}@{h}/{db}?sslmode={mode}')", "TMO205"),

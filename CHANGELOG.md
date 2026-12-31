@@ -3,6 +3,13 @@
 Versions before 0.4.0 are described in the
 [GitHub releases](https://github.com/YanpengQi7/flake8-tmo/releases).
 
+## Unreleased
+
+Fixed:
+
+- `proxy("close")()` and `proxy("transport")` on an `xmlrpc.client.ServerProxy` are no longer
+  reported as if they made another `ServerProxy`.
+
 ## 0.6.0 (December 31, 2026)
 
 New:

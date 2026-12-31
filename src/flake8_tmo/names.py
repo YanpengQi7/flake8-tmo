@@ -130,6 +130,8 @@ class Names(ast.NodeVisitor):
         for call in self.calls:
             targets = self._targets(call)
             makers = [t.call for t in targets if isinstance(t, Result)]
+            if makers and not call.attrs:
+                continue  # proxy("close") calls the object, it does not make another one
             if call.attrs == ("settimeout",) and not _is_none(call.node.args):
                 # visit_Call did this for the bindings in the same function
                 self.limited.update(m for m in makers if not any(isinstance(t, Result) and t.call is m for t in call.before))
