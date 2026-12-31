@@ -7,6 +7,13 @@ def codes(src, redis=(7, 4)):
     return [m.split()[0] for _, _, m in check(ast.parse(textwrap.dedent(src)), {"redis": redis}.get)]
 
 BAD = [
+ ("import pinotdb\npinotdb.connect(host='h', port=8099)", "TMO206"),
+ ("from pinotdb import connect_async\nconnect_async('h', timeout=0)", "TMO206"),
+ ("import xmlrpc.client\nxmlrpc.client.ServerProxy(url, allow_none=True)", "TMO501"),
+ ("import xmlrpc.client as x\nx.Server(url)", "TMO501"),
+ # a None that a type checker accepts, as in Ray
+ ("from typing import Any, cast\ntry:\n    import redis\nexcept ImportError:\n    redis = cast(Any, None)\ndef f(): redis.Redis()", "TMO101"),
+ ("import typing as t\ntry:\n    import redis\nexcept ImportError:\n    redis = t.cast(t.Any, None)\nredis.Redis()", "TMO101"),
  ("import influxdb\ninfluxdb.InfluxDBClient('h', 8086)", "TMO405"),
  ("from influxdb import DataFrameClient\nDataFrameClient(host='h', retries=5)", "TMO405"),
  ("from influxdb import InfluxDBClient\nInfluxDBClient.from_dsn('influxdb://h/db')", "TMO405"),
@@ -174,6 +181,14 @@ BAD = [
  ("import sqlalchemy as sa\nsa.create_engine('mysql://h/d', connect_args={'charset': 'utf8'})", "TMO205"),
 ]
 GOOD = [
+ "import pinotdb\npinotdb.connect(host='h', timeout=5)",
+ "import pinotdb\npinotdb.connect(host='h', session=session)",
+ "import pinotdb\npinotdb.connect(**config)",
+ "import xmlrpc.client\nxmlrpc.client.ServerProxy(url, transport=TimeoutTransport(5))",
+ "import xmlrpc.client\nxmlrpc.client.ServerProxy(url, TimeoutTransport(5))",
+ "import socket, xmlrpc.client\nsocket.setdefaulttimeout(5)\nxmlrpc.client.ServerProxy(url)",
+ # a cast of something else may be another client
+ "from typing import Any, cast\ntry:\n    import redis\nexcept ImportError:\n    redis = cast(Any, fake)\nredis.Redis()",
  "import influxdb\ninfluxdb.InfluxDBClient('h', timeout=5)",
  "import influxdb\ninfluxdb.InfluxDBClient('h', 8086, 'u', 'p', 'db', False, False, 5)",
  "import influxdb\ninfluxdb.InfluxDBClient.from_dsn(DSN, timeout=5)",
