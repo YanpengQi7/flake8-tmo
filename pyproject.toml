@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "flake8-tmo"
-version = "0.5.1"
+version = "0.6.0"
 description = "Find database, Redis and network clients created without a timeout (command and flake8 plugin)"
 readme = "README.md"
 license = "MIT"

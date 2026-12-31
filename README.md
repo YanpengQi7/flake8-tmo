@@ -84,7 +84,7 @@ I have proposed fixes for some of them:
 not merged on December 31, 2026.
 
 All rows except Airflow come from running the tool on 32 popular projects. Version
-0.5.1 reports something in 25 of them, 98 calls in all.
+0.6.0 reports something in 25 of them, 108 calls in all.
 [The scan](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.md)
 lists every project, commit and report, and
 [`scan_projects.py`](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_projects.py)
@@ -93,7 +93,8 @@ repeats it.
 How many of the reports are wrong? Claude, an AI model, read the source of all 92
 reports of version 0.4.0. No person has checked its answers. 78 were right, 6 are right
 only with redis-py below 8, and 8 were wrong because the code never connects. Version
-0.5.0 fixes 2 of those 8 and adds 8 reports, which were read the same way and are right.
+0.5.0 fixes 2 of those 8 and adds 8 reports, and 0.6.0 adds 10. Those 18 were read the same
+way: 17 are right, and one is right only with redis-py below 8.
 Of the 78, 56 are in product code and the others in build scripts and tests, where a hang
 matters less.
 [The list](https://github.com/YanpengQi7/flake8-tmo/blob/main/evidence/scan_verdicts.md)
@@ -122,7 +123,7 @@ flake8-tmo . --min-versions=redis=7.4       # set the redis-py version yourself
   `site-packages`, `node_modules`, `.git`, `.tox` and similar directories. A path
   you name yourself is always checked.
 - flake8 settings do not apply here. It has its own, see below.
-- Tests are checked too. In the 32 projects above, 207 of the 305 reports of a run
+- Tests are checked too. In the 32 projects above, 210 of the 318 reports of a run
   without `--exclude` were in tests. To leave them out, use
   `--exclude='tests,test,test_*.py,*_test.py,conftest.py'`.
 - Findings go to stdout, the summary and errors to stderr.
@@ -187,7 +188,7 @@ As a pre-commit hook:
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.5.1
+    rev: v0.6.0
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -196,7 +197,7 @@ repos:
 As a GitHub Action (after `actions/setup-python`):
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.5.1
+- uses: YanpengQi7/flake8-tmo@v0.6.0
   with:
     paths: src
 ```
@@ -217,7 +218,7 @@ the command, so it reads `[tool.flake8-tmo]` instead.
 | TMO203 | `pymysql.connect`, `MySQLdb.connect`, `asyncmy.connect`, `create_pool` | `read_timeout` |
 | TMO204 | `mysql.connector.connect`, `pooling.MySQLConnectionPool` (0.5.0) (covers connecting only) | `connection_timeout`, `connect_timeout` |
 | TMO205 | SQLAlchemy and SQLModel `create_engine`, `create_async_engine`, for the drivers below | the driver's setting, in `connect_args` or in the URL |
-| TMO206 | `pinotdb.connect`, `connect_async` (next release) | `timeout` |
+| TMO206 | `pinotdb.connect`, `connect_async` (0.6.0) | `timeout` |
 | TMO301 | pymongo and motor clients | `timeoutMS`, `socketTimeoutMS`, also in the URI |
 | TMO302 | pymemcache clients | `timeout` |
 | TMO401 | `aiohttp.ClientTimeout(...)` that drops the 300 s default | `total`, `sock_read` |
@@ -225,7 +226,7 @@ the command, so it reads `[tool.flake8-tmo]` instead.
 | TMO403 | `httplib2.Http` (0.4.0) | `timeout` |
 | TMO404 | `websocket.create_connection` from websocket-client (0.4.0) | `timeout` |
 | TMO405 | `influxdb.InfluxDBClient`, `DataFrameClient`, `from_dsn` (0.5.0) | `timeout` |
-| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen`, `build_opener().open` (0.5.0), `urlretrieve` (0.5.0, see below), `xmlrpc.client.ServerProxy` (next release, see below) | `timeout` |
+| TMO501 | `socket.create_connection`, `smtplib`, `ftplib`, `imaplib`, `poplib`, `http.client`, `urllib.request.urlopen`, `build_opener().open` (0.5.0), `urlretrieve` (0.5.0, see below), `xmlrpc.client.ServerProxy` (0.6.0, see below) | `timeout` |
 | TMO502 | `ldap3.Connection` (0.4.0) | `receive_timeout`, or `connect_timeout` on the `Server` |
 | TMO901 | off by default: the timeout is literally `None` | |
 | TMO902 | off by default: the URL or DSN is not a string in this file, or a variable that may hold another one, so it cannot be checked | |
