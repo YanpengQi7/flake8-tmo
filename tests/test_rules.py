@@ -153,6 +153,20 @@ BAD = [
  ("import socket\nwith socket.create_connection(a) as s: s.recv(1)", "TMO501"),
  ("import socket\ns = socket.create_connection(a)\ns.settimeout(None)", "TMO501"),
  ("import socket\ns = socket.create_connection(a)\ndef f(s): s.settimeout(5)", "TMO501"),
+ # only one of the two sockets, or clients, gets a timeout
+ ("import socket\ns = socket.create_connection(a)\ns.recv(1)\ns = socket.create_connection(b)\ns.settimeout(5)", "TMO501"),
+ ("import socket\nwith socket.create_connection(a) as s: s.recv(1)\nwith socket.create_connection(b) as s: s.settimeout(5)", "TMO501"),
+ ("import socket\nif x:\n    s = socket.create_connection(a)\n    s.recv(1)\nelse:\n    s = socket.create_connection(b)\n    s.settimeout(5)", "TMO501"),
+ ("import socket\ntry:\n    s = socket.create_connection(a)\n    s.recv(1)\nexcept OSError:\n    s = socket.create_connection(b)\n    s.settimeout(5)", "TMO501"),
+ ("import http.client\nc = http.client.HTTPConnection('a')\nc = http.client.HTTPConnection('b')\nc.timeout = 5", "TMO501"),
+ # too late: it has waited, or connected, before
+ ("import socket\ns = socket.create_connection(a)\ns.recv(1)\ns.settimeout(5)", "TMO501"),
+ ("import socket\nclass A:\n    def f(self):\n        self.s = socket.create_connection(a)\n        self.s.recv(1)\n        self.s.settimeout(5)", "TMO501"),
+ ("import http.client\nc = http.client.HTTPConnection('h')\nc.request('GET', '/')\nc.timeout = 5", "TMO501"),
+ # PyMySQL and asyncmy do not read read_timeout from the file
+ ("import sqlalchemy as sa\nsa.create_engine('mysql+pymysql://h/d?read_default_file=~/.my.cnf')", "TMO205"),
+ ("import sqlalchemy as sa\nsa.create_engine('mysql+pymysql://h/d', connect_args={'read_default_file': '~/.my.cnf'})", "TMO205"),
+ ("from sqlalchemy.ext.asyncio import create_async_engine as c\nc('mysql+asyncmy://h/d', connect_args={'read_default_group': 'app'})", "TMO205"),
  ("import smtplib\ns = smtplib.SMTP('h')\ns.sock.settimeout(5)", "TMO501"),  # waits for the greeting in SMTP()
  ("import websocket\ns = websocket.create_connection('ws://h')\ns.settimeout(5)", "TMO404"),  # the same
  ("import http.client\nc = http.client.HTTPConnection('h')\nc.timeout = None", "TMO501"),
@@ -289,6 +303,15 @@ GOOD = [
  "import socket\nclass A:\n    def f(self):\n        self.s = socket.create_connection(a)\n        self.s.settimeout(5)",
  "import socket\nif x: s = socket.create_connection(a)\nelse: s = socket.socket()\ns.settimeout(5)",
  "import http.client\nc = http.client.HTTPConnection('h')\nc.timeout = 5",
+ "import http.client\nc = http.client.HTTPConnection('h')\nc.debuglevel = 1\nc.timeout = 5",
+ "import http.client\nc = http.client.HTTPConnection('h')\nc.timeout = 5\nc.request('GET', '/')",
+ "import socket\nif x: s = socket.create_connection(a)\nelse: s = socket.create_connection(b)\ns.settimeout(5)",
+ "import socket\ntry: s = socket.create_connection(a)\nexcept OSError: s = socket.create_connection(b)\ns.settimeout(5)",
+ "import socket\ntry: s = socket.create_connection(a)\nexcept OSError: raise\nelse: s.settimeout(5)",
+ "import socket\nfor a in b:\n    s = socket.create_connection(a)\n    s.settimeout(5)\n    s.recv(1)",
+ "import socket\ns = socket.create_connection(a)\nwhile x: s = socket.create_connection(b)\ns.settimeout(5)",
+ "import socket\nmatch x:\n    case 1: s = socket.create_connection(a)\n    case _: s = socket.create_connection(b)\ns.settimeout(5)",
+ "import socket\ndef f():\n    global s\n    s = socket.create_connection(a)\n    s.settimeout(5)",
  "import httplib2\nh = httplib2.Http()\nh.timeout = 5",
  # only a check that the port is open: nothing is read
  "import socket\nsocket.create_connection(a).close()",
@@ -313,6 +336,8 @@ GOOD = [
  "import psycopg2\npsycopg2.connect('service=app user=u')",
  "import sqlalchemy as sa\nsa.create_engine('mysql://h/d?read_default_file=~/.my.cnf')",
  "import sqlalchemy as sa\nsa.create_engine('mysql://h/d', connect_args={'read_default_file': '~/.my.cnf'})",
+ "import sqlalchemy as sa\nsa.create_engine('mysql+mysqlconnector://h/d', connect_args={'option_files': '~/.my.cnf'})",
+ "import sqlalchemy as sa\nsa.create_engine(URL, connect_args={'read_default_file': '~/.my.cnf'})",
  # by position, possible up to Python 3.11
  "import imaplib\nimaplib.IMAP4_SSL('h', 993, None, None, None, 5)",
  "import poplib\npoplib.POP3_SSL('h', 995, None, None, 5)",

@@ -266,17 +266,16 @@ RULES: tuple[Rule, ...] = (
 )
 
 
-def _engine(driver: str, any_of: str, hint: str, problem: str = "can block forever", **options: bool) -> Rule:
+def _engine(
+    driver: str, any_of: str, hint: str, problem: str = "can block forever", files: str = "", **options: bool
+) -> Rule:
+    """*files* are the settings that name a file which can set a timeout."""
     settings = any_of.split()
     message = f"{{call}}: {driver} without {settings[0]} {problem}"
     return Rule(
         "TMO205", message, f"connect_args={{{hint}}}",
         frozenset(), frozenset(settings),
-        # the last four name a file that can set a timeout
-        skip_if=frozenset({
-            "creator", "async_creator", "pool",
-            "service", "read_default_file", "read_default_group", "option_files",
-        }),
+        skip_if=frozenset({"creator", "async_creator", "pool", *files.split()}),
         url_args=("url",), url_position=0,
         nested=("connect_args", None), nested_message=message, nested_hint=f"{hint} to connect_args",
         **options,
@@ -292,19 +291,22 @@ ENGINES = _names("sqlalchemy sqlalchemy.engine sqlalchemy.engine.create sqlmodel
 CONNECTING = "can block forever while connecting"
 DRIVERS: dict[str, Rule] = {
     "postgresql+psycopg2": _engine(
-        "psycopg2", "connect_timeout", '"connect_timeout": 5', CONNECTING, zero_is_forever=True
+        "psycopg2", "connect_timeout", '"connect_timeout": 5', CONNECTING, files="service", zero_is_forever=True
     ),
     "postgresql+asyncpg": _engine("asyncpg", "command_timeout", '"command_timeout": 60'),
     "postgresql+pg8000": _engine("pg8000", "timeout", '"timeout": 30'),
 }
 for _db in ("mysql", "mariadb"):
     DRIVERS[_db] = DRIVERS[f"{_db}+mysqldb"] = _engine(
-        "MySQLdb", "read_timeout", '"connect_timeout": 5, "read_timeout": 30'
+        "MySQLdb", "read_timeout", '"connect_timeout": 5, "read_timeout": 30',
+        files="read_default_file read_default_group",
     )
+    # these two read other settings from such a file, but not read_timeout
     DRIVERS[f"{_db}+pymysql"] = _engine("PyMySQL", "read_timeout", '"read_timeout": 30')
     DRIVERS[f"{_db}+asyncmy"] = _engine("asyncmy", "read_timeout", '"read_timeout": 30')
     DRIVERS[f"{_db}+mysqlconnector"] = _engine(
-        "mysql.connector", "connection_timeout connect_timeout", '"connection_timeout": 5', CONNECTING
+        "mysql.connector", "connection_timeout connect_timeout", '"connection_timeout": 5', CONNECTING,
+        files="option_files read_default_file",
     )
 # SQLAlchemy 2.1 changed the driver of a plain "postgresql://" from psycopg2 to psycopg
 DRIVERS["postgresql"] = replace(DRIVERS["postgresql+psycopg2"], fixed_in=("sqlalchemy", (2, 1)))
@@ -312,6 +314,7 @@ DRIVERS["postgresql"] = replace(DRIVERS["postgresql+psycopg2"], fixed_in=("sqlal
 ANY_DRIVER = replace(
     DRIVERS["mysql"],
     any_of=frozenset().union(*(rule.any_of for rule in DRIVERS.values())),
+    skip_if=frozenset().union(*(rule.skip_if for rule in DRIVERS.values())),
     hint="a timeout in connect_args, its name depends on the driver",
     nested_hint="a timeout to connect_args, its name depends on the driver",
 )
