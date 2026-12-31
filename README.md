@@ -66,7 +66,7 @@ reports, use `flake8 --select=TMO`.
 ```yaml
 repos:
   - repo: https://github.com/YanpengQi7/flake8-tmo
-    rev: v0.6.1
+    rev: v0.6.2
     hooks:
       - id: flake8-tmo
         exclude: ^tests/
@@ -75,7 +75,7 @@ repos:
 **GitHub Actions**, after `actions/setup-python`:
 
 ```yaml
-- uses: YanpengQi7/flake8-tmo@v0.6.1
+- uses: YanpengQi7/flake8-tmo@v0.6.2
   with:
     paths: src
 ```
