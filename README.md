@@ -78,9 +78,10 @@ Something around it, such as a job timeout, may still end it.
 
 I have proposed fixes for some of them:
 [Airflow](https://github.com/apache/airflow/pull/80116) (FTP),
-[Dagster](https://github.com/dagster-io/dagster/pull/34722) (mail alerts) and
-[Prefect](https://github.com/PrefectHQ/prefect/pull/24753). All three were open and
-not merged on December 29, 2026.
+[Dagster](https://github.com/dagster-io/dagster/pull/34722) (mail alerts),
+[Prefect](https://github.com/PrefectHQ/prefect/pull/24753) and
+[Feast](https://github.com/feast-dev/feast/pull/7569). All four were open and
+not merged on December 31, 2026.
 
 All rows except Airflow come from running the tool on 32 popular projects. Version
 0.5.0 reports something in 25 of them, 98 calls in all.
