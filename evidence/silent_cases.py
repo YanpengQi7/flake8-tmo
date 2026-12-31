@@ -252,6 +252,17 @@ def urllib3_request_t2():
     import urllib3; urllib3.request("GET",U,timeout=2,retries=False)
 def urllib3_T_total():
     import urllib3; urllib3.request("GET",U,timeout=urllib3.Timeout(total=2),retries=False)
+def socket_settimeout_t2():
+    import socket; s=socket.create_connection((H,P)); s.settimeout(2); s.recv(1)
+def http_client_attribute_t2():
+    import http.client; c=http.client.HTTPConnection(H,P); c.timeout=2; c.request("GET","/"); c.getresponse()
+def httplib2_attribute_t2():
+    import httplib2; h=httplib2.Http(); h.timeout=2; h.request(U)
+def socket_full_backlog():
+    # connecting itself gets no answer here, like behind a firewall that drops packets
+    import socket; q=socket.create_server((H,0),backlog=0); a=q.getsockname(); keep=[socket.socket() for _ in range(3)]
+    for s in keep: s.setblocking(False); s.connect_ex(a)
+    time.sleep(1); socket.create_connection(a)
 def websocket_client():
     import websocket; websocket.create_connection(f"ws://{H}:{P}/")
 def websocket_client_t2():

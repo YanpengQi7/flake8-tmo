@@ -136,6 +136,18 @@ There is a rule for influxdb, but not for the other two:
   this library, and 39 of those 40 have no `_request_timeout`. A rule would miss most
   calls and still add 39 reports.
 
+Python 3.13 on Linux (x86-64), December 31, 2026, with `LIMIT=180 python run_silent.py`:
+
+| Call | Result |
+|---|---|
+| `socket.create_connection`, then `settimeout(2)` and `recv` | error after 2 s |
+| `http.client.HTTPConnection`, then `timeout = 2` on the object | error after 2 s |
+| `httplib2.Http`, then `timeout = 2` on the object | error after 2 s |
+| `socket.create_connection` to a server that does not even accept | error after 135 s, from Linux itself |
+
+So these are not reported when the timeout is set after the call, and neither is a
+`create_connection` whose socket is never read.
+
 ## Things to know
 
 - **Retries multiply timeouts.** redis-py and urllib3 retry, so the real wait is

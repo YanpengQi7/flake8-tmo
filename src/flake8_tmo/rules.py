@@ -116,7 +116,8 @@ RULES: tuple[Rule, ...] = (
         "connect_timeout=5",
         frozenset({"psycopg2.connect"}),
         frozenset({"connect_timeout"}),
-        skip_if=frozenset({"async_", "async"}),  # libpq ignores connect_timeout there
+        # libpq ignores connect_timeout with async, and a service file can set it
+        skip_if=frozenset({"async_", "async", "service"}),
         url_args=("dsn",), url_position=0,
         zero_is_forever=True,
     ),
@@ -125,7 +126,7 @@ RULES: tuple[Rule, ...] = (
         "connect_timeout=5",
         _names("psycopg2.pool", "SimpleConnectionPool ThreadedConnectionPool"),
         frozenset({"connect_timeout"}),
-        skip_if=frozenset({"async_", "async"}),
+        skip_if=frozenset({"async_", "async", "service"}),
         url_args=("dsn",), url_position=2,  # after minconn and maxconn
         zero_is_forever=True,
     ),
@@ -248,6 +249,7 @@ RULES: tuple[Rule, ...] = (
             ("http.client.HTTPConnection", 2), ("urllib.request.urlopen", 2),
             # positional only up to Python 3.11
             ("http.client.HTTPSConnection", 4), ("smtplib.SMTP_SSL", 5), ("ftplib.FTP_TLS", 7),
+            ("imaplib.IMAP4_SSL", 5), ("poplib.POP3_SSL", 4),
         ),
         # these connect later, in connect(), if they get no host
         lazy=frozenset({
@@ -263,7 +265,11 @@ def _engine(driver: str, any_of: str, hint: str, problem: str = "can block forev
     return Rule(
         "TMO205", message, f"connect_args={{{hint}}}",
         frozenset(), frozenset(settings),
-        skip_if=frozenset({"creator", "async_creator", "pool"}),
+        # the last four name a file that can set a timeout
+        skip_if=frozenset({
+            "creator", "async_creator", "pool",
+            "service", "read_default_file", "read_default_group", "option_files",
+        }),
         url_args=("url",), url_position=0,
         nested=("connect_args", None), nested_message=message, nested_hint=f"{hint} to connect_args",
         **options,
