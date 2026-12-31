@@ -78,6 +78,13 @@ def _is_none(values: list[ast.expr]) -> bool:
     return any(isinstance(value, ast.Constant) and value.value is None for value in values)
 
 
+def _is_fallback(value: ast.expr) -> bool:
+    """None, or cast(Any, None), which is None for a type checker that does not accept it."""
+    if isinstance(value, ast.Call) and len(value.args) == 2 and _dotted(value.func) in ("cast", "typing.cast", "t.cast"):
+        value = value.args[1]
+    return _is_none([value])
+
+
 def unwrapped(expr: ast.expr) -> ast.expr:
     """The call in "with closing(call()) as x", because closing() returns what it gets."""
     if isinstance(expr, ast.Call) and len(expr.args) == 1 and _dotted(expr.func) in ("closing", "contextlib.closing"):
@@ -327,7 +334,7 @@ class Names(ast.NodeVisitor):
     def _assign(self, target: ast.expr, value: ast.expr) -> None:
         # "except ImportError: redis = None" cannot be what a later call uses
         name = _dotted(target)
-        if name and _is_none([value]):
+        if name and _is_fallback(value):
             self._got_value(name, None)
             return
         if isinstance(target, ast.Attribute) and target.attr == "timeout" and not _is_none([value]):

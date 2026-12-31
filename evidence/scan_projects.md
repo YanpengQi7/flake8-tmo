@@ -1,6 +1,6 @@
 # Scan of 32 projects
 
-Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.5.0 and Python 3.14.
+Made by [`scan_projects.py`](scan_projects.py) with flake8-tmo 0.5.1 and Python 3.14.
 
 **25 of 32 projects have a report, 98 reports in all.** A report says that a call has no timeout. It does not say
 that the call hangs in practice, and most of these were not tried.

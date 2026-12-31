@@ -11,10 +11,14 @@ New:
   and then `psycopg2.connect(URL)`. This needs exactly one assignment, which certainly
   reaches the call: a module constant, a local variable, or `self.url` in the same method.
   Before, such a call was only reported as the optional `TMO902`.
+- A rule for pinotdb, the client for Apache Pinot (`TMO206`).
+- `TMO501` also reports `xmlrpc.client.ServerProxy` without a `transport`.
 
 Fixed:
 
 - `urlopen(url)` is no longer reported if `url` is such a variable with a `file:` URL.
+- `redis = cast(Any, None)` after `except ImportError` no longer hides the calls of that
+  library. It is read like `redis = None`.
 
 ## 0.5.1 (December 31, 2026)
 
