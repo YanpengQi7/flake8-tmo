@@ -1,0 +1,40 @@
+name: platform-check
+on: {push: {branches: [platform-check]}}
+jobs:
+  test:
+    strategy: {fail-fast: false, matrix: {os: [windows-latest, macos-latest]}}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with: {python-version: "3.13"}
+      - run: pip install . pytest pre-commit
+      - run: pytest -q --tb=short
+      - run: python probe.py
+        if: always()
+        shell: bash
+      - name: powershell quoting
+        if: always() && runner.os == 'Windows'
+        shell: powershell
+        run: |
+          python -c "import sys; print(sys.argv[1:])" --exclude=tests,'*_pb2.py' --min-versions=redis=7.4 --exclude='tests,*_test.py' --exclude="tests,*_test.py"
+          cmd /c "python -c ""import sys; print(sys.argv[1:])"" --exclude='tests,*_test.py' --min-versions=redis=7.4"
+          mkdir q; cd q
+          "import redis`nredis.Redis()" | Out-File -Encoding ascii a.py
+          "redis==5.0.1" > requirements.txt
+          Format-Hex requirements.txt
+          flake8-tmo .; echo "exit $LASTEXITCODE"
+          pip install --dry-run -r requirements.txt | Select-Object -Last 3
+          exit 0
+      - name: action with other names
+        if: always()
+        uses: ./
+        continue-on-error: true
+        with: {paths: actiontest}
+      - name: pre-commit
+        if: always()
+        shell: bash
+        run: |
+          mkdir pc && cd pc && git init -q . && mkdir -p src/deep && printf 'import psycopg2\r\npsycopg2.connect()\r\n' > src/deep/a.py && git add .
+          pre-commit try-repo .. flake8-tmo --all-files --verbose || echo "exit $?"
