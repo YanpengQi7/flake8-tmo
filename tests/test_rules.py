@@ -452,6 +452,8 @@ NOT_FOLLOWED = [
  "class A:\n    def f(self):\n        if x: self.u = 'mongodb://h'\n        MongoClient(self.u)",
  "class A:\n    def f(self):\n        self.u = 'mongodb://h'\n        def g(self): MongoClient(self.u)",
  "o.u = 'mongodb://h'\no = other()\nMongoClient(o.u)",
+ # a property may give back something else
+ "class A:\n    @property\n    def u(self): return self._u\n    @u.setter\n    def u(self, v): self._u = v + x\n    def f(self):\n        self.u = 'mongodb://h'\n        MongoClient(self.u)",
  "u = 'mongodb://h' + options\nMongoClient(u)",
  "MongoClient(['a', u])\nu = 'b'",
 ]

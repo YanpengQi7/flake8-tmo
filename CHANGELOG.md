@@ -11,6 +11,8 @@ Fixed:
   reported as if they made another `ServerProxy`.
 - `create_engine(f"{driver}://h/db?charset=utf8")` is no longer reported as a MySQL connection.
   The driver is not known, so there is only the optional `TMO902`, as for a URL without options.
+- `self.url` is not followed if the file has a method or property with that name, because a
+  property can change the URL.
 
 ## 0.6.0 (December 31, 2026)
 

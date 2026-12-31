@@ -108,7 +108,8 @@ class Names(ast.NodeVisitor):
         self.limited: set[ast.Call] = set()  # got a timeout after they were made, complete after resolved()
         # where each name is read: the scope, the branch, and if this function (or class) had given it a value by then
         self.reads: dict[ast.expr, tuple[Scope, Branch, bool]] = {}
-        self.attributes: Counter[str] = Counter()  # how often "x.name = ..." is in the file, for each name
+        # how often "x.name = ..." is in the file, for each name, or a method with that name, which may be a property
+        self.attributes: Counter[str] = Counter()
         self.later: deque[tuple[Scope, ast.arguments, list[ast.AST]]] = deque()
         self.visit(tree)
         while self.later:
@@ -431,6 +432,8 @@ class Names(ast.NodeVisitor):
         if node.returns:
             self.visit(node.returns)
         self.bind(node.name, OTHER)
+        if self.scope.kind == "class":
+            self.attributes[node.name] += 1
         self.later.append((Scope("function", self.scope), node.args, node.body))
 
     visit_AsyncFunctionDef = visit_FunctionDef
