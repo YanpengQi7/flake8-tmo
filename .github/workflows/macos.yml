@@ -1,0 +1,19 @@
+# Apart from ci.yml, because macOS runners are scarce, and little here depends on macOS.
+name: macOS
+on:
+  schedule:
+    - cron: "52 9 * * 1"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - run: pip install . pytest
+      - run: pytest -q
