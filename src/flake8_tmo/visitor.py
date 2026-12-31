@@ -149,8 +149,8 @@ def _check_call(call: ast.Call, name: str, rule: Rule, lowest: Callable) -> str 
         return None
     if rule.skip_if & kws.keys():
         return None
-    if name == "urllib.request.urlopen":
-        url = call.args[0] if call.args else kws.get("url")
+    if name.startswith("urllib.request."):
+        url = call.args[0] if call.args else kws.get("url", kws.get("fullurl"))
         if _start(url).startswith(("file:", "data:")):
             return None  # no network
     message, hint = rule.message.format(call=name), rule.hint
@@ -261,7 +261,7 @@ def check(tree: ast.AST, lowest: Callable[[str], tuple[int, ...] | None]) -> Ite
     covered = _covered(tree, calls)
     never_waits = _never_waits(tree, calls)
     for call, name, makers in sorted(calls, key=lambda c: (c[0].lineno, c[0].col_offset)):
-        made = name.removesuffix(".connect") if makers else ""
+        made = name.removesuffix(".connect") if makers and name.endswith(".connect") else ""
         rule = _driver(call) if name in ENGINES else BY_TARGET.get(made or name)
         if rule is None or rule.code in covered or name in covered or call in never_waits:
             continue

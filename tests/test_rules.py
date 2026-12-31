@@ -137,6 +137,17 @@ BAD = [
  ("import smtplib\ns = smtplib.SMTP(host='h')\ns.connect('h')", "TMO501"),  # once, not twice
  ("import ftplib\nftplib.FTP().connect('h', timeout=None)", "TMO901"),
  ("import ftplib\nftplib.FTP(timeout=None).connect('h')", "TMO901"),
+ # mlflow's FTP client
+ ("from contextlib import closing\nfrom ftplib import FTP\nwith closing(FTP()) as ftp: ftp.connect('h')", "TMO501"),
+ # urllib without urlopen, and the pool of mysql-connector
+ ("import urllib.request\nurllib.request.urlretrieve(url, 'f')", "TMO501"),
+ ("from urllib.request import urlretrieve\nurlretrieve('https://h/x')", "TMO501"),
+ ("from urllib.request import build_opener\nbuild_opener().open(url)", "TMO501"),
+ # django's "startproject --template"
+ ("from urllib.request import build_opener\ndef f():\n    o = build_opener()\n    o.addheaders = [h]\n    with o.open(url) as r: pass", "TMO501"),
+ ("from urllib.request import build_opener\nbuild_opener().open(url, timeout=None)", "TMO901"),
+ ("from mysql.connector.pooling import MySQLConnectionPool\nMySQLConnectionPool(pool_size=5, host='h')", "TMO204"),
+ ("import mysql.connector.pooling\nmysql.connector.pooling.MySQLConnectionPool(host='h')", "TMO204"),
  # a socket that is read, or whose timeout is set for something else
  ("import socket\ns = socket.create_connection(a)\ns.recv(1)", "TMO501"),
  ("import socket\nwith socket.create_connection(a) as s: s.recv(1)", "TMO501"),
@@ -283,7 +294,15 @@ GOOD = [
  "import socket\nsocket.create_connection(a).close()",
  "import socket\nsocket.create_connection(a)",
  "import socket\nwith socket.create_connection(a): ok = True",
+ "import urllib.request\nurllib.request.build_opener()",
+ "from urllib.request import build_opener\nbuild_opener().open(url, None, 5)",
+ "from urllib.request import build_opener\no = build_opener()\no.open(url, timeout=5)",
+ "import socket\nfrom urllib.request import urlretrieve\nsocket.setdefaulttimeout(5)\nurlretrieve(url)",
+ "from mysql.connector.pooling import MySQLConnectionPool\nMySQLConnectionPool(host='h', connection_timeout=5)",
+ "from mysql.connector.pooling import MySQLConnectionPool\nMySQLConnectionPool(**config)",
  # no network
+ "from urllib.request import urlretrieve\nurlretrieve('file://' + path)",
+ "from urllib.request import build_opener\nbuild_opener().open('file:///etc/hosts')",
  "from urllib.request import urlopen\nurlopen('file://' + path)",
  "from urllib.request import urlopen\nurlopen('file://%s' % path)",
  "from urllib.request import urlopen\nurlopen('file://{}'.format(path))",
@@ -447,6 +466,7 @@ def test_position_of_a_late_connect(src, position):
     ("import aiohttp\naiohttp.ClientTimeout(connect=1)", "add total=60"),
     ("import imaplib\nimaplib.IMAP4('h')", "add timeout=30"),
     ("import ftplib\nftplib.FTP().connect('h')", "add timeout=30"),
+    ("import urllib.request as r\nr.urlretrieve(u)", "add socket.setdefaulttimeout(30), or use urlopen with a timeout"),
     ("import smtplib\nsmtplib.SMTP().connect('h')", "use smtplib.SMTP(timeout=30)"),
     ("import sqlalchemy as s\ns.create_engine('mysql+pymysql://h/d')", 'add connect_args={"read_timeout": 30}'),
     ("import sqlalchemy as s\ns.create_engine('mysql+pymysql://h/d', connect_args={})", 'add "read_timeout": 30 to connect_args'),

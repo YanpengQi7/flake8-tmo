@@ -252,6 +252,18 @@ def urllib3_request_t2():
     import urllib3; urllib3.request("GET",U,timeout=2,retries=False)
 def urllib3_T_total():
     import urllib3; urllib3.request("GET",U,timeout=urllib3.Timeout(total=2),retries=False)
+def urlretrieve():
+    from urllib.request import urlretrieve; urlretrieve(U)
+def urlretrieve_socket_default_t2():
+    import socket; from urllib.request import urlretrieve; socket.setdefaulttimeout(2); urlretrieve(U)
+def urllib_opener():
+    from urllib.request import build_opener; build_opener().open(U)
+def urllib_opener_t2():
+    from urllib.request import build_opener; build_opener().open(U,timeout=2)
+def mysql_connector_pool():
+    from mysql.connector.pooling import MySQLConnectionPool; MySQLConnectionPool(pool_size=1,host=H,port=P,user="x",password="x")
+def mysql_connector_pool_t3():
+    from mysql.connector.pooling import MySQLConnectionPool; MySQLConnectionPool(pool_size=1,host=H,port=P,user="x",password="x",connection_timeout=3)
 def socket_settimeout_t2():
     import socket; s=socket.create_connection((H,P)); s.settimeout(2); s.recv(1)
 def http_client_attribute_t2():
